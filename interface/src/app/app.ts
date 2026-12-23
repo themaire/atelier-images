@@ -1,4 +1,4 @@
-import { Component, computed, inject, signal } from '@angular/core';
+import { Component, inject, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { RouterLink, RouterLinkActive, RouterOutlet } from '@angular/router';
 import { Atelier } from './atelier';
@@ -27,10 +27,13 @@ import { Icone } from './icone';
         <a routerLink="/file" routerLinkActive="ici"><app-icone nom="file" />File
           @if (a.file().actifs.length) { <span class="compte">{{ a.file().actifs.length }}</span> }</a>
         <a routerLink="/reglages" routerLinkActive="ici"><app-icone nom="reglages" />Réglages</a>
+        <a routerLink="/aide" routerLinkActive="ici"><app-icone nom="aide" />Aide</a>
         <a class="cartes" routerLink="/reglages">
-          @for (m of actives(); track m.id) {
-            <span><i class="temoin" [class.allume]="m.etat.en_ligne"></i>{{ m.nom }}<small>{{ m.etat.en_ligne ? 'prête' : 'hors ligne' }}</small></span>
-          } @empty { <span>Aucune machine</span> }
+          @if (a.carte(); as m) {
+            <small>Tu es sur la carte</small>
+            <strong><i class="temoin" [class.allume]="m.etat.en_ligne" [class.ailleurs]="m.etat.en_ligne && m.etat.en_cours !== 'nous' && m.etat.autres"></i>{{ m.nom }}</strong>
+            <small>{{ a.usage(m) }}</small>
+          } @else { <span>Aucune machine</span> }
         </a>
       </nav>
       <main class="page"><router-outlet /></main>
@@ -47,7 +50,6 @@ export class App {
   motDePasse = '';
   erreur = signal('');
   occupe = signal(false);
-  actives = computed(() => this.a.machines().filter(m => m.active));
 
   constructor() {
     this.a.ouvrir();

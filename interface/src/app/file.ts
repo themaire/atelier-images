@@ -8,13 +8,15 @@ import { Atelier, Travail, duree } from './atelier';
   template: `
     <header class="tete"><h1>File</h1><p>{{ resume() }}</p>
       <button type="button" [attr.aria-pressed]="a.notifier()" (click)="a.basculerNotifications()">Me prévenir à la fin</button></header>
+    @if (a.carte(); as c) { @if (c.etat.en_ligne && c.etat.autres) { <p class="aide">{{ c.nom }} : {{ c.etat.autres }} {{ c.etat.autres > 1 ? 'calculs' : 'calcul' }} d’un autre programme. L’Atelier n’y touche pas et ne les compte pas ici.</p> } }
     <ul class="travaux">
       @for (t of a.file().actifs; track t.id) {
         <li>
           <div class="etat"><strong>{{ statut(t) }}</strong><small>{{ temps(t) }}</small></div>
-          <div class="quoi"><p>{{ t.phrase }}</p><small>{{ a.recette(t.recette)?.nom }} · {{ t.largeur }} × {{ t.hauteur }} · graine {{ t.graine }} · {{ a.nomMachine(t.prise_par ?? t.machine_id) }}</small>
+          <div class="quoi"><p>{{ t.phrase }}</p><small>{{ a.recette(t.recette)?.nom }} · {{ t.largeur }} × {{ t.hauteur }} · graine {{ t.graine }} · {{ a.nomMachine(t.carte ?? null) }}</small>
             @if (t.statut === 'calcul' && t.estimation_s) { <progress [value]="part(t)" max="1" aria-label="Avancement estimé"></progress> }
-            @if (t.statut === 'attente' && !a.disponible(t.recette)) { <small class="alerte">Aucune machine connue n’a ce modèle.</small> }
+            @if (t.statut === 'envoye' && devant(t); as n) { <small>Attend la fin de {{ n }} {{ n > 1 ? 'calculs' : 'calcul' }} d’un autre programme.</small> }
+            @if (t.statut === 'attente' && !a.possede(t.carte, t.recette)) { <small class="alerte">{{ a.nomMachine(t.carte ?? null) }} n’a pas ce modèle. Choisis une autre carte ou annule.</small> }
           </div>
           <div class="actions">
             @if (t.statut === 'attente') { <button type="button" (click)="agir(t, 'devant')">Passer devant</button> }
@@ -51,6 +53,7 @@ export class File {
   });
   statut(t: Travail) { return t.statut === 'calcul' ? 'En cours' : t.statut === 'envoye' ? 'Prochain' : t.nuit ? 'Cette nuit' : 'En attente'; }
   temps(t: Travail) { return t.statut === 'calcul' ? `${duree(t.ecoule ?? 0)} sur ${duree(t.estimation_s)}` : t.estimation_s ? duree(t.estimation_s) : ''; }
+  devant(t: Travail) { return this.a.machines().find(m => m.id === t.carte)?.etat.autres_devant ?? 0; }
   part(t: Travail) { return Math.min(0.96, (t.ecoule ?? 0) / t.estimation_s!); }
   async agir(t: Travail, action: string) { await this.a.tenter(() => this.a.api(`travaux/${t.id}/${action}`, 'POST')); this.a.suivre(); }
 }

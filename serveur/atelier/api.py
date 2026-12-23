@@ -25,7 +25,7 @@ from pydantic import BaseModel, Field, StringConstraints, field_validator
 from starlette.background import BackgroundTask
 
 from . import traduction
-from .base import IMAGES, REGLAGES, ajouter, modifier, ouvrir, preparer, reglages, vignette
+from .base import IMAGES, REGLAGES, ajouter, carte, modifier, ouvrir, preparer, reglages, vignette
 from .machine import NOM_SSH
 from .recettes import RECETTES
 
@@ -119,7 +119,14 @@ def ligne(r):
     for k in ("champs", "etat", "reglages"):
         if k in d:
             d[k] = json.loads(d[k])
+    if "fichier" in d:
+        d["src"] = adresse(d["id"], d["fichier"])
     return d
+
+
+def adresse(i, fichier):
+    """Le nom du fichier dans l'adresse : un numéro réutilisé ne ressort pas une vieille image du cache du navigateur."""
+    return {q: f"/api/images/{i}/{q}?v={os.path.basename(fichier)[:12]}" for q in ("fichier", "vignette")}
 
 
 def trouver(b, table, id_):
@@ -222,7 +229,18 @@ class MachineEntree(BaseModel):
 @app.get("/api/machines", dependencies=Garde)
 def lire_machines():
     with ouvrir() as b:
-        return [ligne(m) for m in b.execute("SELECT * FROM machines ORDER BY id")]
+        choisie = carte(b)
+        return [{**ligne(m), "choisie": m["id"] == choisie} for m in b.execute("SELECT * FROM machines ORDER BY id")]
+
+
+@app.post("/api/machines/{i}/choisir", dependencies=Garde)
+def choisir_machine(i: int):
+    """Les travaux en attente suivent la carte choisie ; ceux déjà envoyés finissent où ils sont."""
+    with ouvrir() as b:
+        if not trouver(b, "machines", i)["active"]:
+            raise HTTPException(409, "Cette machine est désactivée")
+        b.execute("INSERT INTO reglages VALUES ('_carte',?) ON CONFLICT(cle) DO UPDATE SET valeur=excluded.valeur", (str(i),))
+    return {"ok": True}
 
 
 @app.post("/api/machines", dependencies=Garde)
@@ -253,7 +271,7 @@ def oter_machine(i: int):
 
 
 class Ordre(BaseModel):
-    action: Literal["demarrer", "arreter", "tester"]
+    action: Literal["demarrer", "arreter", "garder", "tester"]
 
 
 @app.post("/api/machines/{i}/ordre", dependencies=Garde)
@@ -350,6 +368,7 @@ def durees(b):
 @app.get("/api/file", dependencies=Garde)
 def lire_file():
     with ouvrir() as b:
+        choisie = carte(b)
         q = """SELECT *, strftime('%s','now')-strftime('%s',debut_le) ecoule FROM travaux
                WHERE statut IN ('attente','envoye','calcul')
                ORDER BY CASE statut WHEN 'calcul' THEN 0 WHEN 'envoye' THEN 1 ELSE 2 END, priorite DESC, id"""
@@ -357,7 +376,8 @@ def lire_file():
         recents = [ligne(t) for t in b.execute("SELECT * FROM travaux WHERE statut IN ('fini','rate','annule') ORDER BY fini_le DESC, id DESC LIMIT 40")]
         d = durees(b)
     for t in actifs:
-        v = d.get((t["prise_par"] or t["machine_id"], t["recette"])) or d.get((None, t["recette"]))
+        t["carte"] = t["prise_par"] or t["machine_id"] or choisie
+        v = d.get((t["carte"], t["recette"])) or d.get((None, t["recette"]))
         t["estimation_s"] = round(v * t["largeur"] * t["hauteur"] / 1e6, 1) if v else None
     return {"actifs": actifs, "recents": recents,
             "durees": {r: round(d[(None, r)], 2) for r in RECETTES if (None, r) in d}}
@@ -493,8 +513,8 @@ class Projet(BaseModel):
 @app.get("/api/projets", dependencies=Garde)
 def lire_projets():
     with ouvrir() as b:
-        return [{**dict(p), "apercu": json.loads(p["apercu"])} for p in b.execute("""SELECT p.*, count(i.id) images,
-                (SELECT json_group_array(id) FROM (SELECT id FROM images WHERE projet_id=p.id AND corbeille=0 ORDER BY id DESC LIMIT 4)) apercu
+        return [{**dict(p), "apercu": [adresse(*x)["vignette"] for x in json.loads(p["apercu"])]} for p in b.execute("""SELECT p.*, count(i.id) images,
+                (SELECT json_group_array(json_array(id, fichier)) FROM (SELECT id, fichier FROM images WHERE projet_id=p.id AND corbeille=0 ORDER BY id DESC LIMIT 4)) apercu
                 FROM projets p
                 LEFT JOIN images i ON i.projet_id=p.id AND i.corbeille=0 GROUP BY p.id ORDER BY p.nom COLLATE NOCASE""")]
 

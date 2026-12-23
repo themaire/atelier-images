@@ -31,12 +31,12 @@ import { Brouillon } from './brouillon';
       </label>
       @for (e of erreurs(); track $index) { <p class="alerte" role="alert">{{ e }}</p> }
       <div class="mur large">
-        @for (i of exemples(); track i.id) { <a class="tuile" [routerLink]="['/image', i.id]" [style.aspect-ratio]="i.largeur + '/' + i.hauteur"><img [src]="'/api/images/' + i.id + '/vignette'" [alt]="i.phrase" loading="lazy"></a> }
+        @for (i of exemples(); track i.id) { <a class="tuile" [routerLink]="['/image', i.id]" [style.aspect-ratio]="i.largeur + '/' + i.hauteur"><img [src]="i.src.vignette" [alt]="i.phrase" loading="lazy"></a> }
       </div>
 
       <h2>Créées ici</h2>
       <div class="mur large">
-        @for (i of creees(); track i.id) { <a class="tuile" [routerLink]="['/image', i.id]" [style.aspect-ratio]="i.largeur + '/' + i.hauteur"><img [src]="'/api/images/' + i.id + '/vignette'" [alt]="i.phrase" loading="lazy"></a> }
+        @for (i of creees(); track i.id) { <a class="tuile" [routerLink]="['/image', i.id]" [style.aspect-ratio]="i.largeur + '/' + i.hauteur"><img [src]="i.src.vignette" [alt]="i.phrase" loading="lazy"></a> }
       </div>
       @if (!creees().length) { <p class="aide">Rien pour l’instant. « Créer dans ce projet » range l’image ici dès qu’elle est prête.</p> }
       @if (creees().length === 200 || exemples().length === 200) { <p class="aide">Les 200 plus récentes sont affichées. La galerie montre la suite.</p> }

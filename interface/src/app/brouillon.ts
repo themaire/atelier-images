@@ -14,7 +14,6 @@ export class Brouillon {
   readonly taille = signal<[number, number] | null>(null);   // taille exacte d'une image reprise
   readonly nombre = signal(1);
   readonly graine = signal<number | null>(null);
-  readonly machine = signal<number | null>(null);
   readonly projet = signal<number | null>(null);
   readonly parent = signal<Image | null>(null);
   readonly nuit = signal(false);

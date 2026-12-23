@@ -17,6 +17,10 @@ class Injoignable(Exception):
     pass
 
 
+class Eteint(Injoignable):
+    """La machine répond, mais ComfyUI n'y tourne pas."""
+
+
 class Refus(Exception):
     pass
 
@@ -91,7 +95,9 @@ class Machine:
     def appel(self, methode, chemin, **k):
         try:
             r = self.http.request(methode, self.adresse() + chemin, **k)
-        except (httpx.TransportError, httpx.InvalidURL, httpx.UnsupportedProtocol) as e:
+        except (httpx.ConnectError, httpx.RemoteProtocolError, httpx.ReadError) as e:
+            raise Eteint("ComfyUI n'est pas lancé") from e
+        except (httpx.TransportError, httpx.InvalidURL) as e:
             raise Injoignable("ComfyUI ne répond pas") from e
         if r.status_code >= 500:
             raise Injoignable(f"ComfyUI en erreur ({r.status_code})")
@@ -102,10 +108,9 @@ class Machine:
     def etat(self):
         s = self.appel("GET", "/system_stats", timeout=8).json()
         d = (s.get("devices") or [{}])[0]
-        en_cours, en_attente = self.file()
         return {"en_ligne": True, "version": s["system"].get("comfyui_version", "?"), "carte": d.get("name", "?").split(" : ")[0].removeprefix("cuda:0 "),
                 "memoire": d.get("vram_total", 0), "memoire_libre": d.get("vram_free", 0),
-                "file_comfy": len(en_cours) + len(en_attente), "recettes": self.recettes()}
+                "recettes": self.recettes()}
 
     def recettes(self):
         noms = set()
@@ -118,7 +123,7 @@ class Machine:
 
     def file(self):
         q = self.appel("GET", "/queue").json()
-        return [x[1] for x in q["queue_running"]], [x[1] for x in q["queue_pending"]]
+        return [x[1] for x in q["queue_running"]], [x[1] for x in sorted(q["queue_pending"], key=lambda x: x[0])]
 
     def deposer(self, graphe):
         r = self.appel("POST", "/prompt", json={"prompt": graphe}).json()

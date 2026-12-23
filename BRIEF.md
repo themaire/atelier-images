@@ -33,6 +33,7 @@ Tout ce qui suit est une **proposition** de Claude, à discuter.
 
 **Retrouver**
 - Galerie avec recherche, favoris, projets, étiquettes.
+- Page d'aide dans l'application et journal des fonctionnalités (`JOURNAL.md`), tenus à jour à chaque ajout (demande de Nicolas, 23/12/2026).
 - Créer des **projets**. Dans chacun, charger ses propres images, par exemple comme modèles d'inspiration (demande de Nicolas, 23/12/2026).
 - Arbre généalogique : de quelle image vient celle-ci, avec quelle consigne.
 - Chaque image garde sa recette complète (phrase, graine, modèle, réglages) : un clic pour la refaire à l'identique ou repartir de là.

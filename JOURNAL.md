@@ -1,0 +1,32 @@
+# Journal de L'Atelier
+
+Le plus récent en haut. Chaque entrée dit ce qui change pour l'utilisateur et ce qui reste à vérifier.
+
+## 23/12/2026
+
+### Page d'aide et journal
+- Page **Aide** dans l'application : le mode d'emploi de chaque écran.
+- Ce journal, et la règle de les tenir à jour (`CLAUDE.md`).
+
+### À qui est la carte ?
+- L'Atelier distingue ses calculs de ceux des autres programmes, dans Réglages, File et Créer.
+- On est toujours sur une carte précise, affichée en bas du menu. « Automatique » disparaît. Les travaux en attente suivent la carte choisie.
+- « Rendre la carte » n'est plus refusé quand elle est occupée : elle est rendue une fois tous les calculs finis. On peut changer d'avis.
+- Un ComfyUI lancé sur ce PC par l'Atelier peut être arrêté même après un redémarrage de l'Atelier.
+- Correction : une ancienne vignette pouvait s'afficher à la place d'une image récente portant le même numéro.
+- À vérifier : le retour réel de la carte du serveur à Gemma.
+
+### Traduction de la phrase
+- Bouton « Traduire en anglais », par Claude (adapté aux modèles d'image) ou Google Traduction. Retour possible à la phrase d'origine.
+- À vérifier : une vraie traduction, faute de clé.
+
+### Projets et images personnelles
+- Créer, renommer et supprimer des projets. Y déposer ses propres images d'exemple (JPEG, PNG, WebP).
+- Ces images ne guident pas encore la création.
+
+### Première version
+- Créer (phrase libre ou guidée, conseils, bibliothèque, essai rapide, calcul de nuit), cousines, reprise d'une image.
+- Galerie avec recettes, favoris, étiquettes, corbeille, export et arbre généalogique.
+- File avec durées mesurées, priorité, annulation et relance. Réglages des machines, en direct ou par SSH.
+- Première vraie image calculée sur le serveur.
+- À vérifier : Docker Compose, jamais construit ni lancé.

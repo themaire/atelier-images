@@ -8,5 +8,6 @@ export const routes: Routes = [
   { path: 'image/:id', title: 'Image · L’Atelier', loadComponent: () => import('./image').then(m => m.VueImage) },
   { path: 'file', title: 'File · L’Atelier', loadComponent: () => import('./file').then(m => m.File) },
   { path: 'reglages', title: 'Réglages · L’Atelier', loadComponent: () => import('./reglages').then(m => m.PageReglages) },
+  { path: 'aide', title: 'Aide · L’Atelier', loadComponent: () => import('./aide').then(m => m.Aide) },
   { path: '**', redirectTo: '' },
 ];

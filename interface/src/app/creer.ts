@@ -14,7 +14,7 @@ import { Champ, Champs, Texte, VIDE, conseils, editer, relire, remplir, valeur, 
         <h1>Créer</h1>
         @if (b.parent(); as p) {
           <div class="reprise">
-            <img [src]="'/api/images/' + p.id + '/vignette'" alt="">
+            <img [src]="p.src.vignette" alt="">
             <p>Tu repars de l’image {{ p.id }}. Garde la graine et change un mot pour voir son effet.
               <button type="button" class="lien" (click)="detacher()">Repartir de zéro</button></p>
           </div>
@@ -80,12 +80,11 @@ import { Champ, Champs, Texte, VIDE, conseils, editer, relire, remplir, valeur, 
             <input id="graine" name="graine" type="number" min="0" [ngModel]="b.graine()" (ngModelChange)="b.graine.set($event)" placeholder="au hasard"></div>
           <div><label for="recette">Modèle</label>
             <select id="recette" name="recette" [ngModel]="b.recette()" (ngModelChange)="b.recette.set($event); b.taille.set(null)">
-              @for (r of a.recettes(); track r.cle) { <option [value]="r.cle">{{ r.nom }}</option> }
+              @for (r of a.recettes(); track r.cle) { <option [value]="r.cle" [disabled]="!!a.carte()?.etat?.recettes && !a.possede(a.carte()?.id, r.cle)">{{ r.nom }}</option> }
             </select></div>
-          <div><label for="machine">Machine</label>
-            <select id="machine" name="machine" [ngModel]="b.machine()" (ngModelChange)="b.machine.set($event)">
-              <option [ngValue]="null">Automatique</option>
-              @for (m of a.machines(); track m.id) { <option [ngValue]="m.id" [disabled]="!m.active || !m.etat.recettes?.includes(b.recette())">{{ m.nom }}</option> }
+          <div><label for="carte">Carte</label>
+            <select id="carte" name="carte" [ngModel]="a.carte()?.id" (ngModelChange)="changerCarte($event)">
+              @for (m of a.machines(); track m.id) { <option [ngValue]="m.id" [disabled]="!m.active">{{ m.nom }} ({{ a.usage(m) }})</option> }
             </select></div>
           <div><label for="projet">Projet</label>
             <select id="projet" name="projet" [ngModel]="b.projet()" (ngModelChange)="b.projet.set($event)">
@@ -110,12 +109,12 @@ import { Champ, Champs, Texte, VIDE, conseils, editer, relire, remplir, valeur, 
         <div class="mur">
           @for (t of a.file().actifs; track t.id) {
             <div class="tuile attente" [style.aspect-ratio]="t.largeur + '/' + t.hauteur" [style.--part]="part(t.ecoule, t.estimation_s)">
-              <strong>{{ t.statut === 'calcul' ? 'En cours' : t.nuit ? 'Cette nuit' : 'En attente' }}</strong>
+              <strong>{{ t.statut === 'calcul' ? 'En cours' : t.statut === 'envoye' ? 'Bientôt' : t.nuit ? 'Cette nuit' : 'En attente' }}</strong>
               <span>{{ t.phrase }}</span>
             </div>
           }
           @for (i of a.images(); track i.id) {
-            <a class="tuile" [routerLink]="['/image', i.id]" [style.aspect-ratio]="i.largeur + '/' + i.hauteur"><img [src]="'/api/images/' + i.id + '/vignette'" [alt]="i.phrase" loading="lazy"></a>
+            <a class="tuile" [routerLink]="['/image', i.id]" [style.aspect-ratio]="i.largeur + '/' + i.hauteur"><img [src]="i.src.vignette" [alt]="i.phrase" loading="lazy"></a>
           }
         </div>
         @if (!a.images().length && !a.file().actifs.length) {
@@ -150,7 +149,10 @@ export class Creer {
     const [l, h] = this.b.dimensions();
     const v = this.a.file().durees[this.b.recette()];
     const temps = v ? ` · environ ${duree(v * l * h / 1e6 * (this.b.nombre() || 1))} de calcul` : '';
-    const absent = this.a.enLigne().some(m => m.etat.recettes?.includes(this.b.recette())) ? '' : ' · aucune machine prête pour ce modèle, le travail attendra';
+    const c = this.a.carte(), n = c?.etat.autres ?? 0;
+    const absent = !c?.etat.en_ligne ? ' · la carte est hors ligne, le travail attendra'
+      : !c.etat.recettes?.includes(this.b.recette()) ? ` · ${c.nom} n’a pas ce modèle`
+      : n ? ` · après ${n} ${n > 1 ? 'calculs' : 'calcul'} d’un autre programme` : '';
     return `${l} × ${h}${temps}${absent}`;
   });
 
@@ -172,6 +174,14 @@ export class Creer {
   async oublier(p: Phrase) {
     if (await this.a.tenter(() => this.a.api('phrases/' + p.id, 'DELETE'))) this.a.phrases.update(l => l.filter(x => x.id !== p.id));
   }
+  async changerCarte(id: number) {
+    await this.a.choisir(id);
+    const r = this.a.carte()?.etat.recettes;
+    if (r?.length && !r.includes(this.b.recette())) {
+      this.b.recette.set(r[0]); this.b.taille.set(null);
+      this.a.dire(`${this.a.carte()!.nom} utilise ${this.a.recette(r[0])?.nom}`);
+    }
+  }
   async traduire() {
     const texte = this.b.texte();
     if (this.traduit() || !texte.phrase.trim()) return;
@@ -188,7 +198,7 @@ export class Creer {
     const b = this.b, [largeur, hauteur] = b.dimensions();
     await this.a.tenter(() => this.a.api('travaux', 'POST', {
       phrase: b.texte().phrase, champs: valeurs(b.texte()), contre: b.recette() === 'sdxl' ? b.contre() : '', recette: b.recette(), largeur, hauteur,
-      graine: b.graine(), nombre: b.nombre(), machine_id: b.machine(), projet_id: b.projet(), parent_id: b.parent()?.id ?? null, nuit: b.nuit(),
+      graine: b.graine(), nombre: b.nombre(), projet_id: b.projet(), parent_id: b.parent()?.id ?? null, nuit: b.nuit(),
     }));
     this.occupe.set(false);
     this.a.suivre();

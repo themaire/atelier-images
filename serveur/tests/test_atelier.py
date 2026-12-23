@@ -63,6 +63,7 @@ def client():
     with TestClient(api.app) as c:
         with base.ouvrir() as b:
             for t in ("travaux", "images", "machines", "projets", "phrases"): b.execute(f"DELETE FROM {t}")
+            b.execute("DELETE FROM reglages WHERE cle='_carte'")
         api.echecs.clear()
         assert c.post("/api/connexion", json={"mot_de_passe": "secret-é"}).status_code == 200
         yield c
@@ -140,25 +141,57 @@ def test_travail_perdu_remis_en_file(poste):
     assert f.attente == ["p2"]
 
 
-def test_carte_occupee_jamais_arretee(poste):
+def lire(c): return c.get("/api/machines").json()[0]
+
+
+def test_distingue_nos_calculs_de_ceux_des_autres(poste):
     c, f, fil = poste
+    f.en_cours, f.attente = ["autre0"], ["autre1"]
+    c.post("/api/travaux", json=D); fil.tour(); fil.regarder()
+    e = lire(c)["etat"]
+    assert (e["nous"], e["autres"], e["autres_devant"], e["en_cours"]) == (1, 2, 2, "autre")
+    f.en_cours, f.attente = ["p1"], ["autre2"]; fil.regarder()
+    e = lire(c)["etat"]
+    assert (e["nous"], e["autres"], e["autres_devant"], e["en_cours"]) == (1, 1, 0, "nous")
+
+
+def test_rendre_attend_la_fin_des_calculs_des_autres(poste, monkeypatch):
+    c, f, fil = poste
+    rendus = []
+    monkeypatch.setattr(fil.c, "commande", rendus.append)
+    with base.ouvrir() as b: base.modifier(b, "machines", fil.id, {"type": "ssh", "cmd_arreter": "stop.sh"})
+    monkeypatch.setattr(fil.c, "adresse", lambda: f.url)
     c.post(f"/api/machines/{fil.id}/ordre", json={"action": "arreter"}); fil.tour()
-    m = c.get("/api/machines").json()[0]
-    assert "rien n'a été arrêté" in m["etat"]["erreur_action"] and m["ordre"] is None
+    assert lire(c)["a_rendre"] == 1 and rendus == []
+    c.post(f"/api/machines/{fil.id}/ordre", json={"action": "garder"}); fil.tour()
+    assert lire(c)["a_rendre"] == 0
+    c.post(f"/api/machines/{fil.id}/ordre", json={"action": "arreter"}); fil.tour()
+    f.attente = []; fil.tour(); fil.vide_depuis -= 60; fil.tour(); fil.tour()
+    assert rendus == ["stop.sh"] and lire(c)["a_rendre"] == 0
+
+
+def test_toujours_sur_une_carte(poste):
+    c, f, fil = poste
+    fil.tour()
+    autre = c.post("/api/machines", json={"nom": "Autre", "type": "direct", "url": "http://x"}).json()["id"]
+    choisie = lambda: [m["id"] for m in c.get("/api/machines").json() if m["choisie"]]
+    assert choisie() == [fil.id]
+    c.post(f"/api/machines/{autre}/choisir"); c.post("/api/travaux", json=D); fil.tour()
+    a = c.get("/api/file").json()["actifs"][0]
+    assert choisie() == [autre] and a["statut"] == "attente" and a["carte"] == autre
+    c.delete(f"/api/machines/{autre}"); fil.tour()
+    assert choisie() == [fil.id] and c.get("/api/file").json()["actifs"][0]["statut"] == "envoye"
+
+
+def test_ancienne_base_completee(client):
+    with base.ouvrir() as b: b.execute("ALTER TABLE machines DROP COLUMN a_rendre")
+    base.preparer()
+    assert client.post("/api/machines", json={"nom": "x", "type": "direct", "url": "http://x"}).json()["a_rendre"] == 0
 
 
 def test_recette_absente_attend(poste):
     c, f, fil = poste
     c.post("/api/travaux", json={**D, "recette": "sdxl"}); fil.tour()
-    assert c.get("/api/file").json()["actifs"][0]["statut"] == "attente"
-
-
-def test_auto_choisit_la_grosse_carte(poste):
-    c, f, fil = poste
-    fil.tour()
-    with base.ouvrir() as b:
-        base.ajouter(b, "machines", {"nom": "Grosse", "type": "direct", "url": "http://x", "etat": json.dumps({"en_ligne": True, "memoire": 99, "recettes": ["zimage"]})})
-    c.post("/api/travaux", json=D); fil.tour()
     assert c.get("/api/file").json()["actifs"][0]["statut"] == "attente"
 
 
@@ -192,10 +225,18 @@ def test_importer_ses_images_dans_un_projet(client):
     assert (r["phrase"], r["origine"], r["projet_id"], r["largeur"], r["hauteur"]) == ("héron", "import", p, 40, 60)
     assert client.get(f"/api/images/{r['id']}/fichier").content == d
     assert client.post(f"/api/images/{r['id']}/cousines", json={}).status_code == 409
-    assert client.get("/api/projets").json()[0]["apercu"] == [r["id"]]
+    assert client.get("/api/projets").json()[0]["apercu"] == [r["src"]["vignette"]]
     assert client.get("/api/images", params={"projet_id": p, "origine": "calcul"}).json() == []
     assert client.delete(f"/api/projets/{p}").status_code == 200
     assert client.get("/api/images").json()[0]["projet_id"] is None
+
+
+def test_un_numero_reutilise_change_d_adresse(client):
+    p = client.post("/api/projets", json={"nom": "x"}).json()["id"]
+    a = client.post(f"/api/projets/{p}/images", content=photo()).json()
+    client.patch(f"/api/images/{a['id']}", json={"corbeille": True}); client.delete(f"/api/images/{a['id']}")
+    b = client.post(f"/api/projets/{p}/images", content=photo()).json()
+    assert a["id"] == b["id"] and a["src"] != b["src"] and client.get(b["src"]["vignette"]).status_code == 200
 
 
 def test_import_refuse_ce_qui_n_est_pas_une_image(client):

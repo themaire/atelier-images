@@ -11,12 +11,13 @@ from datetime import datetime
 
 from PIL import Image
 
-from .base import IMAGES, ajouter, modifier, ouvrir, preparer, reglages, vignette
-from .machine import Injoignable, Machine, Refus
+from .base import IMAGES, ajouter, carte, modifier, ouvrir, preparer, reglages, vignette
+from .machine import Eteint, Injoignable, Machine, Refus
 from .recettes import CONTRE_SDXL, RECETTES
 
 AVANCE = 2            # travaux déposés d'avance : la carte n'attend pas entre deux images
-REPOS = 180           # secondes de file vide avant de rendre la carte
+REPOS = 180           # secondes de file vide avant de rendre une carte prise par l'Atelier
+REPOS_DEMANDE = 45    # idem quand l'utilisateur a demandé à la rendre : un autre script peut enchaîner
 MAINTENANT = "datetime('now')"
 
 
@@ -37,6 +38,7 @@ class Fil(threading.Thread):
         self.en_ligne = False
 
     def run(self):
+        self.noter(action="", erreur_action="")       # messages d'un lancement précédent
         while True:
             try:
                 if not self.tour():
@@ -81,13 +83,29 @@ class Fil(threading.Thread):
                 modifier(b, "machines", self.id, {"etat": json.dumps(e, ensure_ascii=False)})
 
     def regarder(self):
-        self.prochain_etat = time.time() + 12
+        self.prochain_etat = time.time() + 6
         try:
-            self.noter(**self.c.etat(), message="")
+            self.noter(**self.c.etat(), **self.occupation(), message="")
             self.en_ligne = True
+        except Eteint as e:
+            self.en_ligne = False
+            self.noter(en_ligne=False, message=str(e))
+            with ouvrir() as b:         # déjà arrêté : plus rien à rendre
+                modifier(b, "machines", self.id, {"prise": 0, "a_rendre": 0})
         except (Injoignable, Refus) as e:
             self.en_ligne = False
             self.noter(en_ligne=False, message=str(e))
+
+    def occupation(self):
+        """Sépare nos calculs de ceux des autres programmes, qui partagent la même file."""
+        en_cours, en_attente = self.c.file()
+        tous = en_cours + en_attente
+        with ouvrir() as b:
+            q = f"SELECT prompt_id FROM travaux WHERE prompt_id IN ({','.join('?' * len(tous))})"
+            nous = {t["prompt_id"] for t in b.execute(q, tous)}
+        premier = next((k for k, p in enumerate(tous) if p in nous), len(tous))
+        return {"nous": len(nous), "autres": len(tous) - len(nous), "autres_devant": premier,
+                "en_cours": None if not en_cours else "nous" if en_cours[0] in nous else "autre"}
 
     # -------------------------------------------------- prendre et rendre la carte
     def obeir(self, m):
@@ -99,6 +117,8 @@ class Fil(threading.Thread):
                 self.demarrer(m)
             elif ordre == "arreter":
                 self.arreter(m)
+            elif ordre == "garder":
+                self.marquer(a_rendre=0)
         except (Injoignable, Refus, OSError) as e:
             erreur = str(e)
         with ouvrir() as b:
@@ -114,7 +134,12 @@ class Fil(threading.Thread):
         except (Injoignable, Refus):
             return False
 
+    def marquer(self, **k):
+        with ouvrir() as b:
+            modifier(b, "machines", self.id, k)
+
     def demarrer(self, m):
+        self.marquer(a_rendre=0)
         if self.vivante():
             return
         if m["type"] == "ssh":
@@ -127,45 +152,56 @@ class Fil(threading.Thread):
             if not lanceur or os.name != "nt":
                 raise Refus("ComfyUI est à lancer à la main sur cette machine")
             self.local = subprocess.Popen(["cmd", "/c", lanceur], creationflags=subprocess.CREATE_NEW_CONSOLE)
+            self.noter(pid=self.local.pid)
         fin = time.time() + 180
         while time.time() < fin:
             if self.vivante():
-                with ouvrir() as b:
-                    modifier(b, "machines", self.id, {"prise": 1})
+                self.marquer(prise=1)
                 return
             time.sleep(2)
         raise Injoignable("ComfyUI a été lancé mais ne répond pas encore")
 
     def arreter(self, m):
         if self.vivante():
-            en_cours, en_attente = self.c.file()
-            if en_cours or en_attente:
-                raise Refus(f"{len(en_cours) + len(en_attente)} calculs encore en file sur cette machine : rien n'a été arrêté")
+            if any(self.c.file()):      # quelqu'un calcule, nous ou un autre : on attend la fin
+                self.marquer(a_rendre=1)
+                return
         if m["type"] == "ssh":
             if not m["cmd_arreter"]:
                 raise Refus("Aucune commande d'arrêt n'est réglée pour cette machine")
             self.c.commande(m["cmd_arreter"])
-        elif self.local and self.local.poll() is None:
-            subprocess.run(["taskkill", "/PID", str(self.local.pid), "/T", "/F"], capture_output=True)
+        elif pid := self.pid_local(m):
+            subprocess.run(["taskkill", "/PID", str(pid), "/T", "/F"], capture_output=True)
         else:
+            self.marquer(prise=0, a_rendre=0)
             raise Refus("ComfyUI n'a pas été lancé par l'Atelier : ferme sa fenêtre à la main")
-        with ouvrir() as b:
-            modifier(b, "machines", self.id, {"prise": 0})
+        self.marquer(prise=0, a_rendre=0)
+
+    def pid_local(self, m):
+        """Le ComfyUI lancé par nous, même avant un redémarrage de l'Atelier. Un numéro peut être réutilisé : on vérifie la commande."""
+        if self.local and self.local.poll() is None:
+            return self.local.pid
+        pid, lanceur = json.loads(m["etat"]).get("pid"), os.environ.get("ATELIER_LANCEUR_LOCAL")
+        if not pid or not lanceur or os.name != "nt":
+            return None
+        q = f"(Get-CimInstance Win32_Process -Filter 'ProcessId={int(pid)}').CommandLine"
+        r = subprocess.run(["powershell", "-NoProfile", "-Command", q], capture_output=True, text=True, errors="replace")
+        return pid if lanceur.lower() in r.stdout.lower() else None
 
     def rendre_si_vide(self, m):
-        """Rend seulement une carte prise par l'Atelier, et seulement si personne ne s'en sert."""
-        if not (m["prise"] and m["rendre_auto"]):
+        """Rend une carte prise par l'Atelier, ou que l'utilisateur veut rendre, une fois que personne ne s'en sert."""
+        if not (m["a_rendre"] or m["prise"] and m["rendre_auto"]):
             self.vide_depuis = None
             return
         with ouvrir() as b:
             r = reglages(b)
-            q = "SELECT count(*) FROM travaux WHERE statut IN ('attente','envoye','calcul') AND coalesce(machine_id,?)=?"
-            reste = b.execute(q + ("" if est_la_nuit(r) else " AND nuit=0"), (self.id, self.id)).fetchone()[0]
+            q = "SELECT count(*) FROM travaux WHERE statut IN ('attente','envoye','calcul') AND coalesce(prise_par,machine_id,?)=?"
+            reste = b.execute(q + ("" if est_la_nuit(r) else " AND nuit=0"), (carte(b), self.id)).fetchone()[0]
         if reste or any(self.c.file()):
             self.vide_depuis = None
         elif self.vide_depuis is None:
             self.vide_depuis = time.time()
-        elif time.time() - self.vide_depuis > REPOS:
+        elif time.time() - self.vide_depuis > (REPOS_DEMANDE if m["a_rendre"] else REPOS):
             with ouvrir() as b:
                 b.execute("UPDATE machines SET ordre='arreter' WHERE id=? AND ordre IS NULL", (self.id,))
 
@@ -186,15 +222,6 @@ class Fil(threading.Thread):
         with ouvrir() as b:
             b.execute(f"UPDATE travaux SET statut=?, erreur=?, fini_le={MAINTENANT} WHERE id=?", (statut, erreur, t["id"]))
 
-    def meilleure(self, b, recette):
-        """En choix automatique, la machine en ligne qui a la plus grosse carte prend le travail."""
-        candidates = []
-        for m in b.execute("SELECT id, etat FROM machines WHERE active=1"):
-            e = json.loads(m["etat"])
-            if e.get("en_ligne") and recette in e.get("recettes", []):
-                candidates.append((e.get("memoire", 0), -m["id"]))
-        return bool(candidates) and -max(candidates)[1] == self.id
-
     def reserver(self):
         with ouvrir() as b:
             b.execute("BEGIN IMMEDIATE")
@@ -202,11 +229,10 @@ class Fil(threading.Thread):
                 return None
             etat = json.loads(b.execute("SELECT etat FROM machines WHERE id=?", (self.id,)).fetchone()["etat"])
             nuit = est_la_nuit(reglages(b))
-            q = "SELECT * FROM travaux WHERE statut='attente' AND (machine_id IS NULL OR machine_id=?) ORDER BY priorite DESC, id"
-            for t in b.execute(q, (self.id,)).fetchall():
+            # Sans machine imposée, un travail va à la carte choisie.
+            q = "SELECT * FROM travaux WHERE statut='attente' AND coalesce(machine_id,?)=? ORDER BY priorite DESC, id"
+            for t in b.execute(q, (carte(b), self.id)).fetchall():
                 if t["nuit"] and not nuit or t["recette"] not in etat.get("recettes", []):
-                    continue
-                if t["machine_id"] is None and not self.meilleure(b, t["recette"]):
                     continue
                 b.execute("UPDATE travaux SET statut='envoye', prise_par=?, prompt_id=NULL, tentatives=tentatives+1 WHERE id=?", (self.id, t["id"]))
                 return t

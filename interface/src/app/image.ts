@@ -11,8 +11,8 @@ import { Icone } from './icone';
   template: `
     @if (i(); as i) {
       <div class="vue">
-        <a class="grande" [href]="'/api/images/' + i.id + '/fichier'" target="_blank" title="Ouvrir en taille réelle">
-          <img [src]="'/api/images/' + i.id + '/fichier'" [alt]="i.phrase" [width]="i.largeur" [height]="i.hauteur">
+        <a class="grande" [href]="i.src.fichier" target="_blank" title="Ouvrir en taille réelle">
+          <img [src]="i.src.fichier" [alt]="i.phrase" [width]="i.largeur" [height]="i.hauteur">
         </a>
         <aside>
           <div class="rangee">
@@ -31,7 +31,7 @@ import { Icone } from './icone';
                 <button type="button" class="principal" (click)="repartir(i)">Repartir de là</button>
                 <button type="button" (click)="cousines(i)">4 cousines</button>
               }
-              <a class="bouton" [href]="'/api/images/' + i.id + '/fichier?telecharger=true'">Télécharger</a>
+              <a class="bouton" [href]="i.src.fichier + '&telecharger=true'">Télécharger</a>
               <button type="button" (click)="changer({ corbeille: true })">Mettre à la corbeille</button>
             </div>
           }
@@ -57,9 +57,9 @@ import { Icone } from './icone';
           @if (i.ascendants?.length || i.descendants?.length) {
             <h2>Arbre généalogique</h2>
             <ol class="arbre">
-              @for (x of i.ascendants; track x.id) { <li><a [routerLink]="['/image', x.id]"><img [src]="'/api/images/' + x.id + '/vignette'" [alt]="x.phrase"></a><span>{{ lien(x) }}</span></li> }
-              <li class="ici"><img [src]="'/api/images/' + i.id + '/vignette'" alt=""><span>{{ lien(i) }}, cette image</span></li>
-              @for (x of i.descendants; track x.id) { <li class="enfant"><a [routerLink]="['/image', x.id]"><img [src]="'/api/images/' + x.id + '/vignette'" [alt]="x.phrase"></a><span>{{ lien(x) }}</span></li> }
+              @for (x of i.ascendants; track x.id) { <li><a [routerLink]="['/image', x.id]"><img [src]="x.src.vignette" [alt]="x.phrase"></a><span>{{ lien(x) }}</span></li> }
+              <li class="ici"><img [src]="i.src.vignette" alt=""><span>{{ lien(i) }}, cette image</span></li>
+              @for (x of i.descendants; track x.id) { <li class="enfant"><a [routerLink]="['/image', x.id]"><img [src]="x.src.vignette" [alt]="x.phrase"></a><span>{{ lien(x) }}</span></li> }
             </ol>
           }
         </aside>

@@ -54,8 +54,10 @@ app-root { display: grid; grid-template-columns: 196px minmax(0, 1fr); min-heigh
 .barre .marque { font-size: 1.4rem; font-weight: 700; color: var(--encre); margin-bottom: 1rem; letter-spacing: -.02em; }
 .compte { margin-left: auto; min-width: 22px; padding: 0 6px; border-radius: 11px; background: var(--bleu); color: #fff; font-size: .8rem; text-align: center; font-variant-numeric: tabular-nums; }
 .barre .cartes { margin-top: auto; flex-direction: column; align-items: stretch; gap: .35rem; font-weight: 400; font-size: .9rem; }
-.cartes span { display: flex; align-items: center; gap: .5rem; } .cartes small { margin-left: auto; }
-.temoin { width: 9px; height: 9px; flex: none; border-radius: 50%; border: 1.5px solid var(--bord); } .temoin.allume { background: var(--pret); border-color: var(--pret); }
+.cartes span { display: flex; align-items: center; gap: .5rem; } 
+.temoin { width: 9px; height: 9px; flex: none; border-radius: 50%; border: 1.5px solid var(--bord); } .cartes strong { display: flex; align-items: center; gap: .5rem; color: var(--encre); } .machine.choisie { border-color: var(--bleu-texte); } .machine .ici { align-self: center; margin-right: .5rem; color: var(--bleu-texte); }
+.temoin.allume { background: var(--pret); border-color: var(--pret); }
+.temoin.ailleurs { background: light-dark(#b36b00, #f0b04a); border-color: light-dark(#b36b00, #f0b04a); }
 .page { padding: 1.75rem; min-width: 0; }
 .annonces { position: fixed; left: 50%; bottom: 1.25rem; transform: translateX(-50%); z-index: 10; width: max-content; max-width: 90vw; }
 .annonces p { padding: .65rem 1rem; border-radius: 6px; background: var(--encre); color: var(--mur); font-weight: 550; } .annonces .erreur { background: light-dark(#8c2a08, #ffc3ab); }
@@ -96,6 +98,7 @@ dl { display: grid; grid-template-columns: 80px minmax(0, 1fr); gap: .3rem .8rem
 .travaux { list-style: none; margin: 0; padding: 0; } .travaux li { display: grid; grid-template-columns: 130px minmax(0, 1fr) auto; gap: 1rem; align-items: center; padding: .9rem 0; border-top: 1px solid var(--trait); }
 .etat strong, .etat small { display: block; } .quoi p { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } .quoi small { display: block; } .quoi .alerte { color: var(--alerte); }
 progress { width: 100%; height: 5px; margin-top: .5rem; display: block; appearance: none; border: 0; border-radius: 3px; overflow: hidden; background: var(--trait); accent-color: var(--bleu); } progress::-webkit-progress-bar { background: var(--trait); } progress::-webkit-progress-value { background: var(--bleu); } progress::-moz-progress-bar { background: var(--bleu); }
+.aide-page { max-width: 68ch; } .aide-page nav { display: flex; flex-wrap: wrap; gap: .3rem 1.1rem; margin: 1rem 0 0; } .aide-page p, .aide-page li { margin-bottom: .55rem; } .aide-page ul, .aide-page ol { margin: 0; padding-left: 1.2rem; } .aide-page h2 { scroll-margin-top: 1rem; } .aide-page dl { grid-template-columns: 150px minmax(0, 1fr); gap: .55rem 1rem; font-size: 1rem; margin-bottom: .8rem; } .aide-page dt { color: var(--encre); font-weight: 550; }
 .reglages { max-width: 760px; } .machine, .fiche { padding: 1.1rem; margin: .9rem 0; border-radius: 8px; background: var(--plan); border: 1px solid var(--trait); display: grid; gap: .7rem; } .machine header { display: flex; align-items: center; gap: .6rem; } .machine header span { margin-left: auto; color: var(--sourdine); text-align: right; }
 .fiche > label:not(.case) { margin-bottom: -.45rem; } .memoire { display: flex; align-items: center; gap: .8rem; flex-wrap: wrap; } meter { flex: 1 1 200px; height: 14px; }
 .modeles { list-style: none; margin: 0; padding: 0; font-size: .92rem; } .modeles .non { color: var(--sourdine); }

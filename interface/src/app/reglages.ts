@@ -2,7 +2,7 @@ import { Component, inject, linkedSignal, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { Atelier, Machine, Reglages, Service, Traduction } from './atelier';
 
-type Fiche = Omit<Machine, 'id' | 'prise' | 'ordre' | 'etat'> & { id?: number };
+type Fiche = Omit<Machine, 'id' | 'prise' | 'a_rendre' | 'choisie' | 'ordre' | 'etat'> & { id?: number };
 
 @Component({
   selector: 'app-reglages',
@@ -11,22 +11,29 @@ type Fiche = Omit<Machine, 'id' | 'prise' | 'ordre' | 'etat'> & { id?: number };
     <div class="reglages">
       <h1>Réglages</h1>
       <h2>Machines</h2>
-      <p class="aide">En automatique, un travail va à la machine prête qui a la plus grosse carte et le bon modèle.</p>
+      <p class="aide">L’Atelier est toujours sur une carte. Tes travaux en attente suivent celle que tu choisis.</p>
       @for (m of a.machines(); track m.id) {
-        <section class="machine">
+        <section class="machine" [class.choisie]="m.choisie">
           <header><i class="temoin" [class.allume]="m.etat.en_ligne"></i><h3>{{ m.nom }}</h3><span>{{ etat(m) }}</span></header>
           @if (m.etat.en_ligne) {
-            <p>{{ m.etat.carte }} · ComfyUI {{ m.etat.version }} · {{ m.etat.file_comfy }} en file, tous programmes confondus</p>
+            <p>{{ m.etat.carte }} · ComfyUI {{ m.etat.version }}</p>
+            <p>{{ calculs(m) }}</p>
             <div class="memoire"><meter min="0" [max]="m.etat.memoire" [value]="m.etat.memoire! - m.etat.memoire_libre!" aria-label="Mémoire de la carte utilisée"></meter>
               <small>{{ go(m.etat.memoire! - m.etat.memoire_libre!) }} utilisés sur {{ go(m.etat.memoire!) }}</small></div>
           }
           <ul class="modeles">
             @for (r of a.recettes(); track r.cle) { <li [class.non]="!m.etat.recettes?.includes(r.cle)"><strong>{{ r.nom }}</strong> {{ m.etat.recettes?.includes(r.cle) ? 'présent' : m.etat.recettes ? 'absent' : 'pas encore vérifié' }}</li> }
           </ul>
+          @if (m.a_rendre) { <p>La carte sera rendue dès que tous les calculs seront finis, ceux des autres programmes compris.</p> }
+          @else if (m.etat.en_ligne && m.type === 'direct' && !m.prise) { <p class="aide">ComfyUI a été lancé hors de l’Atelier : ferme sa fenêtre pour rendre la carte.</p> }
           @if (m.etat.erreur_action) { <p class="alerte" role="alert">{{ m.etat.erreur_action }}</p> }
           <div class="actions">
-            @if (m.etat.en_ligne) { <button type="button" (click)="ordonner(m, 'arreter')" [disabled]="!!m.ordre">Rendre la carte</button> }
-            @else { <button type="button" class="principal" (click)="ordonner(m, 'demarrer')" [disabled]="!!m.ordre || !m.active">Prendre la carte</button> }
+            @if (m.choisie) { <strong class="ici">Tu es sur cette carte</strong> }
+            @else if (m.active) { <button type="button" (click)="a.choisir(m.id)">Utiliser cette carte</button> }
+            @if (m.a_rendre) { <button type="button" (click)="ordonner(m, 'garder')" [disabled]="!!m.ordre">Finalement, la garder</button> }
+            @else if (m.etat.en_ligne) {
+              @if (m.type === 'ssh' || m.prise) { <button type="button" (click)="ordonner(m, 'arreter')" [disabled]="!!m.ordre">{{ m.etat.nous || m.etat.autres ? 'Rendre la carte après ces calculs' : 'Rendre la carte' }}</button> }
+            } @else { <button type="button" class="principal" (click)="ordonner(m, 'demarrer')" [disabled]="!!m.ordre || !m.active">Prendre la carte</button> }
             <button type="button" (click)="ordonner(m, 'tester')" [disabled]="!!m.ordre">Tester</button>
             <button type="button" (click)="modifier(m)">Modifier</button>
           </div>
@@ -104,12 +111,16 @@ export class PageReglages {
 
   go(o: number) { return (o / 2 ** 30).toFixed(1).replace('.', ',') + ' Go'; }
   etat(m: Machine) {
-    if (m.ordre) return { demarrer: 'Mise en route…', arreter: 'Arrêt en cours…', tester: 'Test en cours…' }[m.ordre] ?? '';
-    return !m.active ? 'Désactivée' : m.etat.en_ligne ? 'Prête' : m.etat.message || 'Pas encore vue';
+    if (m.ordre) return { demarrer: 'Mise en route…', arreter: 'Arrêt en cours…', garder: 'Un instant…', tester: 'Test en cours…' }[m.ordre] ?? '';
+    return !m.active ? 'Désactivée' : m.etat.en_ligne ? { 'libre': 'Libre', 'calcule pour toi': 'Calcule pour toi', 'prise ailleurs': 'Prise par un autre programme' }[this.a.usage(m)] ?? '' : m.etat.message || 'Pas encore vue';
+  }
+  calculs(m: Machine) {
+    const n = m.etat.nous ?? 0, x = m.etat.autres ?? 0;
+    return n || x ? `Calculs de l’Atelier : ${n}. Calculs d’autres programmes : ${x}.` : 'Aucun calcul en cours.';
   }
   nouvelle() { this.sur.set(false); this.fiche.set({ nom: '', type: 'direct', url: 'http://127.0.0.1:8188', ssh_hote: '', ssh_utilisateur: '', ssh_port: null, port_distant: 8188, cmd_demarrer: '', cmd_arreter: '', active: true, rendre_auto: true }); }
   modifier(m: Machine) {
-    const { prise, ordre, etat, ...f } = m;
+    const { prise, a_rendre, choisie, ordre, etat, ...f } = m;
     this.sur.set(false); this.fiche.set({ ...f, active: !!m.active, rendre_auto: !!m.rendre_auto });
   }
   async enregistrer(f: Fiche) {

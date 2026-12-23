@@ -16,7 +16,7 @@ import { Atelier, Projet } from './atelier';
     <div class="projets">
       @for (p of a.projets(); track p.id) {
         <a [routerLink]="['/projet', p.id]">
-          <div class="apercu">@for (i of p.apercu; track i) { <img [src]="'/api/images/' + i + '/vignette'" alt="" loading="lazy"> }</div>
+          <div class="apercu">@for (i of p.apercu; track i) { <img [src]="i" alt="" loading="lazy"> }</div>
           <strong>{{ p.nom }}</strong><small>{{ p.images }} {{ p.images > 1 ? 'images' : 'image' }}</small>
         </a>
       }

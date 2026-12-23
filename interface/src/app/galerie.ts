@@ -22,7 +22,7 @@ import { Icone } from './icone';
     <div class="mur large">
       @for (i of images(); track i.id) {
         <a class="tuile" [routerLink]="['/image', i.id]" [style.aspect-ratio]="i.largeur + '/' + i.hauteur">
-          <img [src]="'/api/images/' + i.id + '/vignette'" [alt]="i.phrase" loading="lazy">
+          <img [src]="i.src.vignette" [alt]="i.phrase" loading="lazy">
           @if (i.favori) { <app-icone class="coeur" nom="favori" [plein]="true" /> }
         </a>
       }

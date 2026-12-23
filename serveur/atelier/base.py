@@ -17,6 +17,7 @@ CREATE TABLE IF NOT EXISTS machines (
   url TEXT, ssh_hote TEXT, ssh_utilisateur TEXT, ssh_port INTEGER, port_distant INTEGER NOT NULL DEFAULT 8188,
   cmd_demarrer TEXT, cmd_arreter TEXT, active INTEGER NOT NULL DEFAULT 1,
   rendre_auto INTEGER NOT NULL DEFAULT 1, prise INTEGER NOT NULL DEFAULT 0,
+  a_rendre INTEGER NOT NULL DEFAULT 0,
   ordre TEXT, etat TEXT NOT NULL DEFAULT '{}');
 CREATE TABLE IF NOT EXISTS projets (id INTEGER PRIMARY KEY, nom TEXT NOT NULL, cree_le TEXT NOT NULL DEFAULT (datetime('now')));
 CREATE TABLE IF NOT EXISTS travaux (
@@ -62,6 +63,9 @@ def preparer():
     with ouvrir() as c:
         c.execute("PRAGMA journal_mode=WAL")
         c.executescript(SCHEMA)
+        # Colonnes ajoutées après la première version : la base existante est complétée sur place.
+        if "a_rendre" not in [x["name"] for x in c.execute("PRAGMA table_info(machines)")]:
+            c.execute("ALTER TABLE machines ADD COLUMN a_rendre INTEGER NOT NULL DEFAULT 0")
         for k, v in {**REGLAGES, "_secret": secrets.token_hex(32)}.items():
             c.execute("INSERT OR IGNORE INTO reglages VALUES (?,?)", (k, v))
         # Une seule fois : si l'utilisateur supprime une machine, elle ne revient pas au redémarrage.
@@ -100,6 +104,15 @@ def modifier(c, table, id_, valeurs):
 
 def reglages(c):
     return {r["cle"]: r["valeur"] for r in c.execute("SELECT * FROM reglages")}
+
+
+def carte(c):
+    """La carte choisie. L'Atelier est toujours sur une carte : à défaut de choix, la plus grosse."""
+    ids = [(json.loads(m["etat"]).get("memoire", 0), -m["id"]) for m in c.execute("SELECT id, etat FROM machines WHERE active=1")]
+    choix = reglages(c).get("_carte", "")
+    if choix.isdigit() and any(-i == int(choix) for _, i in ids):
+        return int(choix)
+    return -max(ids)[1] if ids else None
 
 
 def vignette(image, chemin):

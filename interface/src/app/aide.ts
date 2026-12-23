@@ -1,0 +1,90 @@
+import { Component } from '@angular/core';
+import { RouterLink } from '@angular/router';
+
+/** Mode d'emploi. À tenir à jour avec chaque fonctionnalité (voir CLAUDE.md). */
+@Component({
+  selector: 'app-aide',
+  imports: [RouterLink],
+  template: `
+    <article class="aide-page">
+      <h1>Aide</h1>
+      <nav aria-label="Sommaire">
+        @for (s of sommaire; track s[0]) { <a routerLink="/aide" [fragment]="s[0]">{{ s[1] }}</a> }
+      </nav>
+
+      <h2 id="debut">Ta première image</h2>
+      <ol>
+        <li>Regarde en bas du menu : la carte où tu es doit être « libre » ou « calcule pour toi ». Si elle est hors ligne, ouvre <a routerLink="/reglages">Réglages</a> et clique sur « Prendre la carte ».</li>
+        <li>Dans <a routerLink="/">Créer</a>, écris ce que tu veux voir.</li>
+        <li>Clique sur « Créer l’image ». Elle s’accroche au mur dès qu’elle est prête.</li>
+      </ol>
+
+      <h2 id="phrase">Écrire une bonne phrase</h2>
+      <ul>
+        <li><strong>Dis tout ce qui compte</strong> : cadre, sujet, action, décor, lumière, style. La machine invente ce que tu ne dis pas.</li>
+        <li><strong>Écris ce que tu veux voir</strong>, pas ce que tu refuses : « an empty street » marche mieux que « no people ».</li>
+        <li><strong>Un visage crédible se décrit par ses détails</strong> : âge, rides, fatigue.</li>
+        <li><strong>Phrase guidée</strong> : chaque champ est un morceau de ta phrase. Modifie l’un, l’autre suit.</li>
+        <li><strong>Ma bibliothèque</strong> : garde un style, une lumière ou une phrase entière, puis clique dessus pour les réutiliser.</li>
+      </ul>
+
+      <h2 id="traduire">Traduire en anglais</h2>
+      <p>Les modèles comprennent mieux l’anglais. Écris en français, puis clique sur « Traduire en anglais ». « Revenir à ma phrase » annule la traduction.</p>
+      <p>Il faut une clé d’accès, à enregistrer une fois dans <a routerLink="/reglages" fragment="traduction">Réglages</a>. Seule ta phrase est envoyée, et seulement quand tu cliques.</p>
+
+      <h2 id="options">Les options de création</h2>
+      <dl>
+        <dt>Essai rapide</dt><dd>Une image plus petite, pour chercher. Refais-la en grand quand l’idée te plaît.</dd>
+        <dt>Graine</dt><dd>Le numéro du hasard. Même phrase, même modèle, même taille et même graine donnent la même image. Vide, elle est tirée au sort.</dd>
+        <dt>Modèle</dt><dd>Z-Image Turbo suit bien les phrases et demande une grosse carte. SDXL convient à une petite carte et préfère des mots-clés.</dd>
+        <dt>Carte</dt><dd>La machine qui calcule. Un modèle absent de cette carte est grisé.</dd>
+        <dt>Projet</dt><dd>L’image y sera rangée.</dd>
+        <dt>Attendre la nuit</dt><dd>Le calcul attend l’heure choisie dans Réglages.</dd>
+      </dl>
+
+      <h2 id="variantes">Explorer à partir d’une image</h2>
+      <ul>
+        <li><strong>4 cousines</strong> : la même phrase avec d’autres graines, pour voir d’autres versions.</li>
+        <li><strong>Repartir de là</strong> : tout est repris, graine comprise. Change un seul mot pour voir son effet.</li>
+        <li><strong>Arbre généalogique</strong> : de quelle image vient celle-ci, et lesquelles en sont nées.</li>
+      </ul>
+
+      <h2 id="projets">Projets et images d’exemple</h2>
+      <p>Un <a routerLink="/projets">projet</a> réunit tes images d’exemple et celles que tu crées. Dépose tes fichiers JPEG, PNG ou WebP dans sa page, 40 Mo au maximum chacun. Elles servent à t’inspirer : elles ne guident pas le calcul.</p>
+      <p>Supprimer un projet n’efface aucune image. Elles restent dans la galerie.</p>
+
+      <h2 id="galerie">Retrouver et garder</h2>
+      <ul>
+        <li>La <a routerLink="/galerie">galerie</a> se cherche par mot de la phrase, étiquette ou graine.</li>
+        <li>La corbeille garde les images jusqu’à ce que tu les supprimes définitivement, une par une.</li>
+        <li>« Exporter » télécharge les images dans un fichier zip, avec leurs recettes.</li>
+      </ul>
+
+      <h2 id="file">La file</h2>
+      <p>La <a routerLink="/file">file</a> ne montre que tes travaux. Les durées viennent des calculs déjà faits, elles deviennent plus justes avec le temps. Tu peux faire passer un travail devant tes autres travaux en attente, l’annuler, ou relancer un travail raté.</p>
+      <p>« Bientôt » et « Prochain » veulent dire que le travail est déjà parti sur la carte et attend son tour.</p>
+
+      <h2 id="cartes">Les cartes</h2>
+      <p>Tu es toujours sur une carte. Son nom et son état sont en bas du menu :</p>
+      <dl>
+        <dt>Libre</dt><dd>Prête, personne ne s’en sert.</dd>
+        <dt>Calcule pour toi</dt><dd>Le calcul en cours vient de l’Atelier.</dd>
+        <dt>Prise ailleurs</dt><dd>Un autre programme calcule. Tes images passeront après, l’Atelier ne le dérange pas.</dd>
+        <dt>Hors ligne</dt><dd>ComfyUI n’est pas lancé, ou la machine n’est pas joignable. Pour le serveur, vérifie le VPN.</dd>
+      </dl>
+      <p><strong>Prendre la carte</strong> lance ComfyUI. Sur le serveur, Gemma est déchargé pour faire de la place.</p>
+      <p><strong>Rendre la carte</strong> arrête ComfyUI et recharge Gemma sur le serveur. Si des calculs sont en cours, les tiens ou ceux d’un autre programme, la carte est rendue une fois qu’ils sont tous finis. « Finalement, la garder » annule.</p>
+      <p>Une carte prise par l’Atelier est rendue toute seule 3 minutes après la fin de la file. Ce réglage se change avec « Modifier ».</p>
+
+      <h2 id="soucis">En cas de souci</h2>
+      <dl>
+        <dt>Rien ne se passe</dt><dd>Ouvre la file : chaque travail dit ce qu’il attend.</dd>
+        <dt>La carte est hors ligne</dt><dd>Dans Réglages, « Tester » refait un essai et affiche la raison.</dd>
+        <dt>Une image est ratée</dt><dd>Essaie 4 cousines avant de changer la phrase : c’est souvent le hasard.</dd>
+      </dl>
+    </article>
+  `,
+})
+export class Aide {
+  sommaire = [['debut', 'Ta première image'], ['phrase', 'Écrire une bonne phrase'], ['traduire', 'Traduire'], ['options', 'Options'], ['variantes', 'Explorer'], ['projets', 'Projets'], ['galerie', 'Galerie'], ['file', 'File'], ['cartes', 'Cartes'], ['soucis', 'En cas de souci']];
+}
