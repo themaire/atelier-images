@@ -213,6 +213,30 @@ def test_la_carte_du_pc_se_rallume_pour_un_travail(poste, monkeypatch):
     assert fil.eteint and lances == [fil.id]                # jamais celle du serveur
 
 
+def test_un_tunnel_bavard_ou_muet_ne_bloque_pas(monkeypatch, tmp_path):
+    faux = tmp_path / "faux_ssh.py"
+    faux.write_text("""import sys, time
+from http.server import BaseHTTPRequestHandler, HTTPServer
+port = int(sys.argv[sys.argv.index("-L") + 1].split(":")[1])
+class H(BaseHTTPRequestHandler):
+    def do_GET(self):
+        if self.path == "/muet": time.sleep(3)
+        sys.stderr.write("channel 2: open failed: connect failed\\n" * 5000); sys.stderr.flush()
+        self.send_response(200); self.send_header("Content-Length", "2"); self.end_headers(); self.wfile.write(b"{}")
+    def log_message(self, *a): pass
+HTTPServer(("127.0.0.1", port), H).serve_forever()
+""", encoding="utf-8")
+    monkeypatch.setattr(machine, "base_ssh", lambda m: [sys.executable, str(faux)])
+    c = machine.Machine()
+    c.configurer({"type": "ssh", "url": None, "ssh_hote": "x", "ssh_utilisateur": None, "ssh_port": None, "port_distant": 8188})
+    try:
+        for _ in range(3): assert c.appel("GET", "/", timeout=5).status_code == 200      # 200 Ko d'erreurs à chaque fois
+        with pytest.raises(machine.Injoignable): c.appel("GET", "/muet", timeout=0.5)
+        assert c.tunnel is None and c.appel("GET", "/", timeout=5).status_code == 200    # nouveau tunnel
+    finally:
+        c.fermer()
+
+
 def test_modele_absent_de_la_carte(poste):
     c, f, fil = poste
     i = c.post("/api/travaux", json={**D, "recette": "sdxl", "largeur": 768, "hauteur": 1344}).json()["ids"][0]     # carte pas encore vue

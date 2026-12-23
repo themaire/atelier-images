@@ -93,7 +93,8 @@ class Fil(threading.Thread):
         self.prochain_etat = time.time() + 6
         self.eteint = False
         try:
-            self.noter(**self.c.etat(), **self.occupation(), message="")
+            revenue = {} if self.en_ligne else {"erreur_action": ""}      # la carte répond : l'échec affiché est périmé
+            self.noter(**self.c.etat(), **self.occupation(), message="", **revenue)
             self.en_ligne = True
         except Eteint as e:
             self.en_ligne = False
@@ -166,6 +167,7 @@ class Fil(threading.Thread):
             if not m["cmd_demarrer"]:
                 raise Refus("Aucune commande de démarrage n'est réglée pour cette machine")
             self.c.commande(m["cmd_demarrer"])
+            self.marquer(prise=1)       # lancée par nous, même si elle tarde à répondre
         else:
             # Le lanceur local vient de l'environnement, pas du navigateur.
             lanceur = os.environ.get("ATELIER_LANCEUR_LOCAL")

@@ -1,4 +1,6 @@
 """Dialogue avec un ComfyUI, en direct ou à travers un tunnel SSH."""
+from collections import deque
+import threading
 import os
 import re
 import socket
@@ -79,10 +81,15 @@ class Machine:
         a = base_ssh(self.m) + ["-N", "-o", "ExitOnForwardFailure=yes", "-o", "ServerAliveInterval=20",
                                 "-L", f"127.0.0.1:{self.port}:127.0.0.1:{int(self.m['port_distant'])}", "--", self.m["ssh_hote"]]
         self.tunnel = subprocess.Popen(a, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.PIPE)
+        # ssh écrit une ligne à chaque essai refusé. Sans lecteur, le tampon se remplit et le tunnel se fige.
+        lignes = deque(maxlen=5)
+        lecteur = threading.Thread(target=lambda f=self.tunnel.stderr: lignes.extend(f), daemon=True)
+        lecteur.start()
         fin = time.time() + 20
         while time.time() < fin:
             if self.tunnel.poll() is not None:
-                e = self.tunnel.stderr.read().decode(errors="replace").strip().splitlines()
+                lecteur.join(2)
+                e = b"".join(lignes).decode(errors="replace").strip().splitlines()
                 raise Injoignable("Connexion SSH impossible : " + (e[-1] if e else "raison inconnue"))
             with socket.socket() as s:
                 s.settimeout(1)
@@ -98,6 +105,8 @@ class Machine:
         except (httpx.ConnectError, httpx.RemoteProtocolError, httpx.ReadError) as e:
             raise Eteint("ComfyUI n'est pas lancé") from e
         except (httpx.TransportError, httpx.InvalidURL) as e:
+            if isinstance(e, httpx.TimeoutException):
+                self.fermer()       # un tunnel muet est remplacé au prochain essai
             raise Injoignable("ComfyUI ne répond pas") from e
         if r.status_code >= 500:
             raise Injoignable(f"ComfyUI en erreur ({r.status_code})")

@@ -4,6 +4,9 @@ Le plus récent en haut. Chaque entrée dit ce qui change pour l'utilisateur et 
 
 ## 23/12/2026
 
+### Le tunnel vers le serveur ne se fige plus
+- Correction : quand ComfyUI restait longtemps éteint sur le serveur, la connexion se bloquait. La carte semblait ensuite hors ligne alors qu'elle tournait. Une connexion muette est maintenant remplacée toute seule.
+
 ### Plus d'attente muette
 - La carte de ce PC se rallume toute seule quand un travail l'attend. Celle du serveur attend toujours un clic, car elle sert à Gemma.
 - Si rien ne se calcule, Créer et File disent pourquoi et proposent « Prendre la carte ».
