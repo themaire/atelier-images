@@ -131,7 +131,7 @@ export class PageReglages {
     if (!this.sur()) { this.sur.set(true); return; }
     if (await this.a.tenter(() => this.a.api('machines/' + id, 'DELETE'), 'Machine retirée')) { this.fiche.set(null); this.a.suivre(); }
   }
-  async ordonner(m: Machine, action: string) { await this.a.tenter(() => this.a.api(`machines/${m.id}/ordre`, 'POST', { action })); this.a.suivre(); }
+  ordonner(m: Machine, action: string) { return this.a.ordonner(m.id, action); }
   async garder(r: Reglages) { const x = await this.a.tenter(() => this.a.api<Reglages>('reglages', 'PUT', r), 'Préférences enregistrées'); if (x) this.a.reglages.set(x); }
   async garderTraduction(cle = this.cle.trim() || undefined) {
     const cles = cle === undefined ? {} : { [this.service()]: cle };

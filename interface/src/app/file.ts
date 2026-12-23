@@ -1,13 +1,15 @@
 import { Component, computed, inject } from '@angular/core';
 import { RouterLink } from '@angular/router';
 import { Atelier, Travail, duree } from './atelier';
+import { CarteEteinte } from './carte-eteinte';
 
 @Component({
   selector: 'app-file',
-  imports: [RouterLink],
+  imports: [RouterLink, CarteEteinte],
   template: `
     <header class="tete"><h1>File</h1><p>{{ resume() }}</p>
       <button type="button" [attr.aria-pressed]="a.notifier()" (click)="a.basculerNotifications()">Me prévenir à la fin</button></header>
+    <app-carte-eteinte />
     @if (a.carte(); as c) { @if (c.etat.en_ligne && c.etat.autres) { <p class="aide">{{ c.nom }} : {{ c.etat.autres }} {{ c.etat.autres > 1 ? 'calculs' : 'calcul' }} d’un autre programme. L’Atelier n’y touche pas et ne les compte pas ici.</p> } }
     <ul class="travaux">
       @for (t of a.file().actifs; track t.id) {

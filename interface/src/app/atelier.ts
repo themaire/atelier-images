@@ -119,9 +119,19 @@ export class Atelier {
   /** À qui la carte sert en ce moment. */
   usage(m: Machine): string {
     if (!m.active) return 'désactivée';
+    if (m.ordre === 'demarrer' || m.etat.action === 'demarrer') return 'se met en route';
     if (!m.etat.en_ligne) return 'hors ligne';
     if (m.etat.en_cours === 'nous') return 'calcule pour toi';
     return m.etat.en_cours === 'autre' || m.etat.autres ? 'prise ailleurs' : 'libre';
+  }
+  /** La carte choisie est éteinte alors qu'un travail l'attend : l'utilisateur doit pouvoir la prendre sur place. */
+  readonly aPrendre = computed(() => {
+    const c = this.carte();
+    return c && !c.etat.en_ligne && this.file().actifs.some(t => t.statut === 'attente' && !t.nuit && t.carte === c.id) ? c : undefined;
+  });
+  async ordonner(id: number, action: string) {
+    await this.tenter(() => this.api(`machines/${id}/ordre`, 'POST', { action }));
+    await this.suivre();
   }
   async choisir(id: number) {
     await this.tenter(() => this.api(`machines/${id}/choisir`, 'POST'));

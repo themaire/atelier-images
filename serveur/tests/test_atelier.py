@@ -195,6 +195,24 @@ def test_recette_absente_attend(poste):
     assert c.get("/api/file").json()["actifs"][0]["statut"] == "attente"
 
 
+def test_la_carte_du_pc_se_rallume_pour_un_travail(poste, monkeypatch):
+    c, f, fil = poste
+    monkeypatch.setenv("ATELIER_LANCEUR_LOCAL", "lanceur.bat")
+    monkeypatch.setattr(ouvrier.os, "name", "nt")
+    lances, url = [], f.url
+    monkeypatch.setattr(fil, "demarrer", lambda m: lances.append(m["id"]))
+    with base.ouvrir() as b: base.modifier(b, "machines", fil.id, {"url": "http://127.0.0.1:9"})     # éteinte
+    fil.tour()
+    assert lances == []                                     # rien à calculer
+    c.post("/api/travaux", json=D); fil.tour(); fil.prochain_etat = 0; fil.tour()
+    assert lances == [fil.id]                               # une seule tentative
+    fil.prochain_reveil = 0
+    with base.ouvrir() as b: base.modifier(b, "machines", fil.id, {"type": "ssh", "ssh_hote": "x"})
+    monkeypatch.setattr(fil.c, "adresse", lambda: "http://127.0.0.1:9")
+    fil.prochain_etat = 0; fil.tour()
+    assert fil.eteint and lances == [fil.id]                # jamais celle du serveur
+
+
 def test_modele_absent_de_la_carte(poste):
     c, f, fil = poste
     i = c.post("/api/travaux", json={**D, "recette": "sdxl", "largeur": 768, "hauteur": 1344}).json()["ids"][0]     # carte pas encore vue

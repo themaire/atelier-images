@@ -8,6 +8,7 @@ import time
 import traceback
 import uuid
 from datetime import datetime
+from urllib.parse import urlparse
 
 from PIL import Image
 
@@ -36,6 +37,8 @@ class Fil(threading.Thread):
         self.vide_depuis = None
         self.prochain_etat = 0
         self.en_ligne = False
+        self.eteint = False         # ComfyUI n'y tourne pas (et non : machine injoignable)
+        self.prochain_reveil = 0
 
     def run(self):
         self.noter(action="", erreur_action="")       # messages d'un lancement précédent
@@ -64,6 +67,10 @@ class Fil(threading.Thread):
             return True
         if time.time() >= self.prochain_etat:
             self.regarder()
+        if self.eteint and self.a_reveiller(m):
+            self.prochain_reveil = time.time() + 600      # un démarrage raté n'est pas retenté en boucle
+            self.obeir({**dict(m), "ordre": "demarrer"})
+            self.regarder()
         if self.en_ligne:
             try:
                 self.annuler()
@@ -84,11 +91,13 @@ class Fil(threading.Thread):
 
     def regarder(self):
         self.prochain_etat = time.time() + 6
+        self.eteint = False
         try:
             self.noter(**self.c.etat(), **self.occupation(), message="")
             self.en_ligne = True
         except Eteint as e:
             self.en_ligne = False
+            self.eteint = True
             self.noter(en_ligne=False, message=str(e))
             with ouvrir() as b:         # déjà arrêté : plus rien à rendre
                 modifier(b, "machines", self.id, {"prise": 0, "a_rendre": 0})
@@ -133,6 +142,17 @@ class Fil(threading.Thread):
             return True
         except (Injoignable, Refus):
             return False
+
+    def a_reveiller(self, m):
+        """Seule la carte de ce PC se rallume seule. Celle du serveur sert à Gemma : l'utilisateur décide."""
+        ici = m["type"] == "direct" and urlparse(m["url"] or "").hostname in ("127.0.0.1", "localhost")
+        if not ici or not os.environ.get("ATELIER_LANCEUR_LOCAL") or os.name != "nt" or time.time() < self.prochain_reveil:
+            return False
+        recettes = json.loads(m["etat"]).get("recettes")
+        with ouvrir() as b:
+            nuit = est_la_nuit(reglages(b))
+            q = "SELECT recette, nuit FROM travaux WHERE statut='attente' AND coalesce(machine_id,?)=?"
+            return any((nuit or not t["nuit"]) and (recettes is None or t["recette"] in recettes) for t in b.execute(q, (carte(b), self.id)))
 
     def marquer(self, **k):
         with ouvrir() as b:

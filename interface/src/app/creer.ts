@@ -3,11 +3,12 @@ import { FormsModule } from '@angular/forms';
 import { RouterLink } from '@angular/router';
 import { Atelier, Format, Phrase, duree } from './atelier';
 import { Brouillon } from './brouillon';
+import { CarteEteinte } from './carte-eteinte';
 import { Champ, Champs, Texte, VIDE, conseils, editer, relire, remplir, valeur, valeurs } from './phrase';
 
 @Component({
   selector: 'app-creer',
-  imports: [FormsModule, RouterLink],
+  imports: [FormsModule, RouterLink, CarteEteinte],
   template: `
     <div class="creer">
       <form class="etabli" (ngSubmit)="lancer()">
@@ -107,6 +108,7 @@ import { Champ, Champs, Texte, VIDE, conseils, editer, relire, remplir, valeur, 
       </form>
 
       <section class="resultats" aria-label="Dernières images">
+        <app-carte-eteinte />
         <div class="mur">
           @for (t of a.file().actifs; track t.id) {
             <div class="tuile attente" [style.aspect-ratio]="t.largeur + '/' + t.hauteur" [style.--part]="part(t.ecoule, t.estimation_s)">
@@ -151,7 +153,7 @@ export class Creer {
     const v = this.a.file().durees[this.b.recette()];
     const temps = v ? ` · environ ${duree(v * l * h / 1e6 * (this.b.nombre() || 1))} de calcul` : '';
     const c = this.a.carte(), n = c?.etat.autres ?? 0;
-    const absent = !c?.etat.en_ligne ? ' · la carte est hors ligne, le travail attendra'
+    const absent = !c?.etat.en_ligne ? (c?.type === 'ssh' ? ' · la carte est hors ligne, il faudra la prendre' : ' · la carte est à l’arrêt, le départ sera plus long')
       : !c.etat.recettes?.includes(this.b.recette()) ? ` · ${c.nom} n’a pas ce modèle`
       : n ? ` · après ${n} ${n > 1 ? 'calculs' : 'calcul'} d’un autre programme` : '';
     return `${l} × ${h}${temps}${absent}`;
