@@ -4,6 +4,10 @@ Le plus récent en haut. Chaque entrée dit ce qui change pour l'utilisateur et 
 
 ## 23/12/2026
 
+### Le modèle suit la carte
+- Correction : en changeant de carte depuis Réglages, le modèle ne suivait pas, et l'image attendait sans fin. Le modèle suit maintenant partout, et l'Atelier refuse un travail impossible en disant pourquoi.
+- Dans la file, un travail bloqué propose « Passer en… » le modèle présent sur la carte.
+
 ### Page d'aide et journal
 - Page **Aide** dans l'application : le mode d'emploi de chaque écran.
 - Ce journal, et la règle de les tenir à jour (`CLAUDE.md`).

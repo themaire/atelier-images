@@ -37,7 +37,7 @@ import { RouterLink } from '@angular/router';
         <dt>Essai rapide</dt><dd>Une image plus petite, pour chercher. Refais-la en grand quand l’idée te plaît.</dd>
         <dt>Graine</dt><dd>Le numéro du hasard. Même phrase, même modèle, même taille et même graine donnent la même image. Vide, elle est tirée au sort.</dd>
         <dt>Modèle</dt><dd>Z-Image Turbo suit bien les phrases et demande une grosse carte. SDXL convient à une petite carte et préfère des mots-clés.</dd>
-        <dt>Carte</dt><dd>La machine qui calcule. Un modèle absent de cette carte est grisé.</dd>
+        <dt>Carte</dt><dd>La machine qui calcule. Si elle n’a pas le modèle voulu, l’Atelier en prend un autre et te le dit.</dd>
         <dt>Projet</dt><dd>L’image y sera rangée.</dd>
         <dt>Attendre la nuit</dt><dd>Le calcul attend l’heure choisie dans Réglages.</dd>
       </dl>
@@ -79,6 +79,7 @@ import { RouterLink } from '@angular/router';
       <h2 id="soucis">En cas de souci</h2>
       <dl>
         <dt>Rien ne se passe</dt><dd>Ouvre la file : chaque travail dit ce qu’il attend.</dd>
+        <dt>« Ce travail ne partira pas »</dt><dd>La carte choisie n’a pas le bon modèle. Clique sur « Passer en… » dans la file, ou change de carte.</dd>
         <dt>La carte est hors ligne</dt><dd>Dans Réglages, « Tester » refait un essai et affiche la raison.</dd>
         <dt>Une image est ratée</dt><dd>Essaie 4 cousines avant de changer la phrase : c’est souvent le hasard.</dd>
       </dl>

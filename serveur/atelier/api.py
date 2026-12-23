@@ -322,8 +322,17 @@ def traduire(x: ATraduire):
         raise HTTPException(424, str(e)) from e
 
 
+def recettes_de(b, machine_id):
+    """Les modèles vus sur cette carte, ou None si elle n'a encore jamais répondu."""
+    m = b.execute("SELECT nom, etat FROM machines WHERE id=?", (machine_id,)).fetchone()
+    return (m["nom"], json.loads(m["etat"]).get("recettes")) if m else ("", None)
+
+
 def deposer(b, x: Demande, lien=None):
     verifier_liens(b, x.projet_id, x.machine_id)
+    nom, presentes = recettes_de(b, x.machine_id or carte(b))
+    if presentes is not None and x.recette not in presentes:      # sinon le travail attendrait sans fin
+        raise HTTPException(409, f"{nom} n'a pas le modèle {RECETTES[x.recette]['nom']}. Choisis une autre carte ou un autre modèle.")
     if x.parent_id is not None:
         parent = trouver(b, "images", x.parent_id)
         lien = lien or ("graine" if x.graine == parent["graine"] else "reprise")
@@ -384,7 +393,7 @@ def lire_file():
 
 
 @app.post("/api/travaux/{i}/{action}", dependencies=Garde)
-def agir(i: int, action: Literal["annuler", "devant", "relancer"]):
+def agir(i: int, action: Literal["annuler", "devant", "relancer", "adapter"]):
     with ouvrir() as b:
         b.execute("BEGIN IMMEDIATE")
         t = trouver(b, "travaux", i)
@@ -395,6 +404,16 @@ def agir(i: int, action: Literal["annuler", "devant", "relancer"]):
                 modifier(b, "travaux", i, {"annuler": 1})
         elif action == "devant" and t["statut"] == "attente":
             b.execute("UPDATE travaux SET priorite=(SELECT max(priorite)+1 FROM travaux) WHERE id=?", (i,))
+        elif action == "adapter" and t["statut"] == "attente":
+            nom, presentes = recettes_de(b, t["machine_id"] or carte(b))
+            if not presentes:
+                raise HTTPException(409, f"{nom or 'Cette carte'} n'a aucun modèle connu de l'Atelier")
+            if t["recette"] not in presentes:
+                avant, r = RECETTES[t["recette"]], RECETTES[presentes[0]]
+                f = "carre" if t["largeur"] == t["hauteur"] else "vertical" if t["largeur"] < t["hauteur"] else "paysage"
+                petit = t["largeur"] * t["hauteur"] <= avant["essai"][f][0] * avant["essai"][f][1]
+                largeur, hauteur = r["essai" if petit else "formats"][f]
+                modifier(b, "travaux", i, {"recette": presentes[0], "largeur": largeur, "hauteur": hauteur})
         elif action == "relancer" and t["statut"] in ("rate", "annule"):
             modifier(b, "travaux", i, {"statut": "attente", "prise_par": None, "prompt_id": None, "tentatives": 0,
                                        "annuler": 0, "erreur": None, "debut_le": None, "fini_le": None})

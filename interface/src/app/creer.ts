@@ -79,11 +79,11 @@ import { Champ, Champs, Texte, VIDE, conseils, editer, relire, remplir, valeur, 
           <div><label for="graine">Graine</label>
             <input id="graine" name="graine" type="number" min="0" [ngModel]="b.graine()" (ngModelChange)="b.graine.set($event)" placeholder="au hasard"></div>
           <div><label for="recette">Modèle</label>
-            <select id="recette" name="recette" [ngModel]="b.recette()" (ngModelChange)="b.recette.set($event); b.taille.set(null)">
+            <select id="recette" name="recette" [ngModel]="b.recette()" (ngModelChange)="b.voulue.set($event); b.taille.set(null)">
               @for (r of a.recettes(); track r.cle) { <option [value]="r.cle" [disabled]="!!a.carte()?.etat?.recettes && !a.possede(a.carte()?.id, r.cle)">{{ r.nom }}</option> }
             </select></div>
           <div><label for="carte">Carte</label>
-            <select id="carte" name="carte" [ngModel]="a.carte()?.id" (ngModelChange)="changerCarte($event)">
+            <select id="carte" name="carte" [ngModel]="a.carte()?.id" (ngModelChange)="a.choisir($event)">
               @for (m of a.machines(); track m.id) { <option [ngValue]="m.id" [disabled]="!m.active">{{ m.nom }} ({{ a.usage(m) }})</option> }
             </select></div>
           <div><label for="projet">Projet</label>
@@ -92,6 +92,7 @@ import { Champ, Champs, Texte, VIDE, conseils, editer, relire, remplir, valeur, 
               @for (p of a.projets(); track p.id) { <option [ngValue]="p.id">{{ p.nom }}</option> }
             </select></div>
         </div>
+        @if (b.recette() !== b.voulue()) { <p class="conseil">{{ a.carte()?.nom }} n’a pas {{ a.recette(b.voulue())?.nom }} : {{ a.recette(b.recette())?.nom }} le remplace. Pour l’autre, change de carte.</p> }
         @if (b.recette() === 'sdxl') {
           <label for="contre">Ce que tu ne veux pas</label>
           <input id="contre" name="contre" [ngModel]="b.contre()" (ngModelChange)="b.contre.set($event)" placeholder="blurry, text, watermark">
@@ -173,14 +174,6 @@ export class Creer {
   }
   async oublier(p: Phrase) {
     if (await this.a.tenter(() => this.a.api('phrases/' + p.id, 'DELETE'))) this.a.phrases.update(l => l.filter(x => x.id !== p.id));
-  }
-  async changerCarte(id: number) {
-    await this.a.choisir(id);
-    const r = this.a.carte()?.etat.recettes;
-    if (r?.length && !r.includes(this.b.recette())) {
-      this.b.recette.set(r[0]); this.b.taille.set(null);
-      this.a.dire(`${this.a.carte()!.nom} utilise ${this.a.recette(r[0])?.nom}`);
-    }
   }
   async traduire() {
     const texte = this.b.texte();

@@ -195,6 +195,17 @@ def test_recette_absente_attend(poste):
     assert c.get("/api/file").json()["actifs"][0]["statut"] == "attente"
 
 
+def test_modele_absent_de_la_carte(poste):
+    c, f, fil = poste
+    i = c.post("/api/travaux", json={**D, "recette": "sdxl", "largeur": 768, "hauteur": 1344}).json()["ids"][0]     # carte pas encore vue
+    fil.tour()
+    r = c.post("/api/travaux", json={**D, "recette": "sdxl"})
+    assert r.status_code == 409 and "Faux n'a pas le modèle SDXL" in r.json()["detail"]
+    c.post(f"/api/travaux/{i}/adapter"); fil.tour()
+    a = c.get("/api/file").json()["actifs"][0]
+    assert (a["statut"], a["recette"], a["largeur"], a["hauteur"]) == ("envoye", "zimage", 1088, 1920)
+
+
 def test_nuit():
     r = {"nuit_debut": "22:00", "nuit_fin": "07:00"}
     assert [ouvrier.est_la_nuit(r, h) for h in ("21:59", "22:00", "03:00", "07:00")] == [False, True, True, False]
