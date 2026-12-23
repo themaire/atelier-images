@@ -4,6 +4,9 @@ Le plus récent en haut. Chaque entrée dit ce qui change pour l'utilisateur et 
 
 ## 24/12/2026
 
+### Projet public
+- Licence MIT, et capture des images d'exemple dans le README.
+
 ### Guider avec des images d'exemple
 - Dans Créer, une à trois images d'exemple accompagnent la phrase : envoyées depuis l'ordinateur, glissées, ou prises dans l'Atelier. Chaque image a un numéro à citer dans la phrase (« image 1 »).
 - Page d'une image : bouton « Prendre en exemple », et rappel des exemples suivis. « Repartir de là » et « 4 cousines » les reprennent.

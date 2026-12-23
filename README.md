@@ -16,6 +16,10 @@ Application web pour créer des images avec l'IA, sur ses propres machines. On d
 - **Partager la carte graphique** : l'Atelier reconnaît ses calculs, laisse passer ceux des autres programmes, prend et rend la carte, et y remet les modèles Ollama ensuite.
 - **Calculer la nuit** : les travaux choisis attendent l'heure réglée.
 
+![Créer avec des images d'exemple : une bibliothèque, une forêt au soleil couchant et une théière](img/exemples.webp)
+
+*Guider avec des **images d'exemple**. La phrase dit ce qu'on prend de chacune : la théière de l'image 3, sur la table de la bibliothèque de l'image 1, avec la lumière de l'image 2. Le résultat est en haut, au milieu du mur : 27 secondes de calcul sur une carte de 16 Go.*
+
 ![La galerie : les images créées, avec recherche, projets, favoris et corbeille](img/galerie.webp)
 
 *La **Galerie**. On y cherche par mot, étiquette ou graine. Un clic sur une image ouvre sa recette.*
@@ -88,3 +92,7 @@ L'API et l'ouvrier ne se parlent que par la base. L'ouvrier n'annule que ses pro
 cd serveur && .venv/Scripts/python -m pytest tests
 cd interface && node --test src/app/phrase.spec.ts && npx ng build
 ```
+
+## Licence
+
+[MIT](LICENSE) : tu peux utiliser, modifier et partager ce code. Les modèles d'image ont chacun leur propre licence, à vérifier avant un usage commercial.
