@@ -1,7 +1,38 @@
 # L'Atelier
 
-Application web de création d'images avec ComfyUI, sur ce PC ou sur une machine distante jointe en SSH.
-Angular pour l'interface, FastAPI et SQLite pour le serveur. L'idée de départ est dans `BRIEF.md`.
+Application web pour créer des images avec l'IA, sur ses propres machines. On décrit une image, l'Atelier la fait calculer par ComfyUI sur ce PC ou sur un serveur joint en SSH, puis la range avec sa recette complète pour pouvoir la refaire ou la faire évoluer.
+
+![L'écran Créer : la phrase et ses réglages à gauche, les dernières images à droite](img/creer.webp)
+
+*L'écran **Créer**. À gauche, la phrase, les boutons pour l'enrichir ou la traduire, le format, le modèle et la carte. À droite, le mur des dernières images. En bas du menu, la carte utilisée et son état.*
+
+## Ce qu'on peut faire
+
+- **Décrire une image** librement ou champ par champ : cadre, sujet, action, décor, lumière, style.
+- **Écrire en français** : la phrase est traduite en anglais, ou enrichie si elle est courte. Avec Ollama, elle ne quitte pas ses propres machines. Claude et Google sont aussi proposés, avec une clé.
+- **Explorer** : quatre « cousines » d'une image, reprise avec la même graine, arbre généalogique.
+- **Ranger** : projets, images d'exemple personnelles, favoris, étiquettes, recherche, export en zip.
+- **Partager la carte graphique** : l'Atelier reconnaît ses calculs, laisse passer ceux des autres programmes, prend et rend la carte, et y remet les modèles Ollama ensuite.
+- **Calculer la nuit** : les travaux choisis attendent l'heure réglée.
+
+![La galerie : les images créées, avec recherche, projets, favoris et corbeille](img/galerie.webp)
+
+*La **Galerie**. On y cherche par mot, étiquette ou graine. Un clic sur une image ouvre sa recette.*
+
+Le mode d'emploi complet est dans l'application, page **Aide**. L'historique des fonctionnalités est dans [`JOURNAL.md`](JOURNAL.md), l'idée de départ dans [`BRIEF.md`](BRIEF.md).
+
+## Comment ça marche
+
+```
+navigateur ── interface (Angular) ── API (FastAPI) ── base SQLite ── ouvrier ──┬── ComfyUI sur ce PC
+                                        │                                      └── ComfyUI sur le serveur, par tunnel SSH
+                                        └── Ollama, Claude ou Google (traduire, enrichir)
+```
+
+| Modèle d'image | Pour quoi | Carte |
+|---|---|---|
+| Z-Image Turbo | suit bien les phrases | grosse carte (16 Go) |
+| SDXL (DreamShaper) | essais simples, avec des mots-clés | petite carte (4 Go) |
 
 ## Sur ce PC, sans Docker
 
@@ -15,6 +46,8 @@ cd ../interface && npm ci
 ComfyUI n'est pas recopié : l'Atelier utilise `C:\ComfyUI` et le serveur, repris de `~/.config/images-comfyui/config.json` au premier lancement.
 
 ## Avec Docker, sur la machine de destination
+
+Prévu pour l'installation finale, mais pas encore essayé.
 
 ```bash
 cp .env.exemple .env            # choisir le mot de passe
@@ -40,7 +73,8 @@ docker compose start
 | `serveur/atelier/api.py` | API, seule à répondre au navigateur |
 | `serveur/atelier/ouvrier.py` | un fil par machine : tunnel, envoi, suivi, rangement |
 | `serveur/atelier/recettes.py` | graphes ComfyUI, repris du skill images-comfyui |
-| `serveur/atelier/traduction.py` | traduction de la phrase, par Claude, Ollama ou Google |
+| `serveur/atelier/traduction.py` | traduction et enrichissement de la phrase, par Claude, Ollama ou Google |
+| `interface/src/app/` | un fichier par écran : créer, galerie, projets, file, réglages, aide |
 | `interface/src/app/phrase.ts` | lien entre la phrase libre et les champs guidés |
 
 L'API et l'ouvrier ne se parlent que par la base. L'ouvrier n'annule que ses propres calculs et ne rend une carte que si sa file est vide.

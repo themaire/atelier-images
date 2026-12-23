@@ -4,6 +4,9 @@ Le plus récent en haut. Chaque entrée dit ce qui change pour l'utilisateur et 
 
 ## 24/12/2026
 
+### README illustré
+- Présentation du projet avec deux captures de l'application (dossier `img`).
+
 ### Supprimer un projet avec ses images
 - Dans un projet, « Modifier » propose « Supprimer le projet et ses images » : les fichiers sont effacés du disque, corbeille du projet comprise. Le nombre d'images est annoncé et une confirmation demandée. Si ce nombre a changé, ou si un travail du projet est encore dans la file, rien n'est effacé.
 
