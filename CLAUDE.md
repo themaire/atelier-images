@@ -12,6 +12,6 @@
 
 - La carte du serveur est partagée. L'Atelier n'annule et n'arrête que ce qui est à lui ; les calculs des autres programmes ne sont jamais touchés ni dépassés dans la file.
 - Rien n'est effacé sans demande : la corbeille d'abord.
-- Les images restent sur les machines de Nicolas. Seule la phrase part en ligne, au clic sur « Traduire en anglais ».
+- Les images restent sur les machines de Nicolas. Seule la phrase peut partir en ligne (Claude ou Google ; pas avec Ollama en local), au clic sur « Traduire en anglais ».
 - Aucune clé ni mot de passe dans git. Une clé enregistrée n'est jamais renvoyée au navigateur.
 - La base de Nicolas contient de vraies images : une nouvelle colonne s'ajoute dans `base.preparer()`, sans recréer la base. Pour essayer, utiliser un autre dossier avec `ATELIER_DONNEES`.

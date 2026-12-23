@@ -1,6 +1,6 @@
-import { Component, inject, linkedSignal, signal } from '@angular/core';
+import { Component, effect, inject, linkedSignal, signal, untracked } from '@angular/core';
 import { FormsModule } from '@angular/forms';
-import { Atelier, Machine, Reglages, Service, Traduction } from './atelier';
+import { Atelier, Machine, Ollama, Reglages, Service, Traduction } from './atelier';
 
 type Fiche = Omit<Machine, 'id' | 'prise' | 'a_rendre' | 'choisie' | 'ordre' | 'etat'> & { id?: number };
 
@@ -87,11 +87,24 @@ type Fiche = Omit<Machine, 'id' | 'prise' | 'a_rendre' | 'choisie' | 'ordre' | '
           <label for="service">Traducteur</label>
           <select id="service" name="service" [ngModel]="service()" (ngModelChange)="service.set($event)">
             <option value="claude">Claude, adapté aux modèles d’image (conseillé)</option>
+            <option value="ollama">Ollama, sur ta propre machine, sans clé</option>
             <option value="google">Google Traduction, mot à mot</option>
           </select>
-          <label for="cle">Clé d’accès {{ t.noms[service()] }}</label>
-          <input id="cle" name="cle" type="password" autocomplete="off" [(ngModel)]="cle" maxlength="500" [placeholder]="t.cles[service()] ? 'Clé enregistrée. Écris ici pour la remplacer.' : 'Colle ta clé ici'">
-          <small>{{ service() === 'claude' ? 'À créer sur platform.claude.com. L’usage est facturé à la demande.' : 'À créer dans Google Cloud, avec l’API Cloud Translation activée.' }} Elle est gardée sur la machine de l’Atelier et n’est plus jamais affichée.</small>
+          @if (service() === 'ollama') {
+            @let o = ollama();
+            <label for="ourl">Adresse d’Ollama</label>
+            <div class="champ-bouton"><input id="ourl" name="ourl" [(ngModel)]="o.url" maxlength="300" placeholder="http://127.0.0.1:11434"><button type="button" (click)="chercherModeles()" [disabled]="cherche()">{{ cherche() ? 'Recherche…' : 'Voir les modèles' }}</button></div>
+            <label for="omod">Modèle</label>
+            <select id="omod" name="omod" [(ngModel)]="o.modele" [disabled]="!choix().length">
+              @for (m of choix(); track m) { <option [value]="m">{{ m }}</option> } @empty { <option value="">Clique d’abord sur « Voir les modèles »</option> }
+            </select>
+            <label class="case"><input type="checkbox" name="osans" [(ngModel)]="o.sans_carte"> Laisser la carte graphique aux images</label>
+            <small>Coché, le modèle travaille sur le processeur : c’est plus lent, mais tes images ne sont pas gênées. Sans effet sur une machine sans carte graphique. Un modèle déjà chargé est utilisé tel quel. Ta phrase ne part pas sur Internet si Ollama est chez toi.</small>
+          } @else {
+            <label for="cle">Clé d’accès {{ t.noms[service()] }}</label>
+            <input id="cle" name="cle" type="password" autocomplete="off" [(ngModel)]="cle" maxlength="500" [placeholder]="t.cles[service()] ? 'Clé enregistrée. Écris ici pour la remplacer.' : 'Colle ta clé ici'">
+            <small>{{ service() === 'claude' ? 'À créer sur platform.claude.com. L’usage est facturé à la demande.' : 'À créer dans Google Cloud, avec l’API Cloud Translation activée.' }} Elle est gardée sur la machine de l’Atelier et n’est plus jamais affichée.</small>
+          }
           <div class="actions"><button class="principal">Enregistrer</button>
             @if (t.cles[service()]) { <button type="button" class="danger" (click)="garderTraduction('')">Effacer la clé</button> }</div>
         </form>
@@ -108,6 +121,9 @@ export class PageReglages {
 
   service = linkedSignal<Service>(() => this.a.traduction()?.service ?? 'claude');
   cle = '';
+  ollama = linkedSignal<Ollama>(() => ({ ...(this.a.traduction()?.ollama ?? { url: '', modele: '', sans_carte: true }) }));
+  choix = linkedSignal<string[]>(() => { const m = this.a.traduction()?.ollama.modele; return m ? [m] : []; });
+  cherche = signal(false);
 
   go(o: number) { return (o / 2 ** 30).toFixed(1).replace('.', ',') + ' Go'; }
   etat(m: Machine) {
@@ -133,9 +149,20 @@ export class PageReglages {
   }
   ordonner(m: Machine, action: string) { return this.a.ordonner(m.id, action); }
   async garder(r: Reglages) { const x = await this.a.tenter(() => this.a.api<Reglages>('reglages', 'PUT', r), 'Préférences enregistrées'); if (x) this.a.reglages.set(x); }
+  /** Une adresse déjà enregistrée : le menu se remplit sans clic. */
+  remplir = effect(() => { if (this.service() === 'ollama' && this.a.traduction()?.ollama.url) untracked(() => this.chercherModeles()); });
+  async chercherModeles() {
+    this.cherche.set(true);
+    const l = await this.a.tenter(() => this.a.api<string[]>('traduction/modeles', 'POST', { url: this.ollama().url }));
+    this.cherche.set(false);
+    if (!l) return;
+    if (!l.length) this.a.dire('Ollama répond, mais n’a aucun modèle');
+    this.choix.set(l);
+    if (!l.includes(this.ollama().modele)) this.ollama.update(o => ({ ...o, modele: l[0] ?? '' }));
+  }
   async garderTraduction(cle = this.cle.trim() || undefined) {
     const cles = cle === undefined ? {} : { [this.service()]: cle };
-    const t = await this.a.tenter(() => this.a.api<Traduction>('traduction', 'PUT', { service: this.service(), cles }), cle === '' ? 'Clé effacée' : 'Traduction enregistrée');
+    const t = await this.a.tenter(() => this.a.api<Traduction>('traduction', 'PUT', { service: this.service(), cles, ...(this.service() === 'ollama' ? { ollama: this.ollama() } : {}) }), cle === '' ? 'Clé effacée' : 'Traduction enregistrée');
     if (t) { this.cle = ''; this.a.traduction.set(t); }
   }
   async sortir() { await this.a.tenter(() => this.a.api('deconnexion', 'POST')); this.a.connecte.set(false); }

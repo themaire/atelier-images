@@ -1,4 +1,4 @@
-"""Traduit une phrase en anglais, par Claude (adapté aux modèles d'image) ou par Google Traduction (mot à mot)."""
+"""Traduit une phrase en anglais, par Claude ou un modèle Ollama (adaptés aux modèles d'image) ou par Google Traduction (mot à mot)."""
 import json
 import os
 
@@ -7,7 +7,7 @@ import httpx
 from pydantic import BaseModel, ConfigDict
 
 MODELE = os.environ.get("ATELIER_MODELE_CLAUDE", "claude-opus-5-6")
-NOMS = {"claude": "Claude", "google": "Google Traduction"}
+NOMS = {"claude": "Claude", "google": "Google Traduction", "ollama": "Ollama"}
 
 STYLES = {
     "zimage": "The image model reads natural language: write complete, flowing English sentences or clauses, separated by commas.",
@@ -20,7 +20,7 @@ Your job is translation by someone who knows photography, cinema and illustratio
 
 Stay faithful. Keep every element the person asked for, and add no subject, object, place, mood, light or style they did not mention: they want to stay in charge of their image. If they left something open, leave it open.
 
-Image models tend to draw whatever is named, even after "no" or "without". When the person excludes something, describe what is seen instead ("sans personne dans la rue" becomes "an empty street").
+Image models tend to draw whatever is named, even after "no" or "without". When the person excludes something, describe what is seen instead ("une rue sans personne" becomes "an empty street", "un portrait sans personne derrière" becomes "a portrait, alone against an empty background"). The quoted words in these instructions are examples: never bring them into a description that does not call for them.
 
 Keep proper names, and keep any text that must appear in the image in its original language, in double quotes. If the description is already in English, only fix what would mislead the model.
 
@@ -96,12 +96,62 @@ def par_google(cle, phrase, champs, recette):
     return textes[0], dict(zip(noms, textes[1:]))
 
 
-SERVICES = {"claude": par_claude, "google": par_google}
+def appel_ollama(methode, url, chemin, timeout, **k):
+    try:
+        r = httpx.request(methode, url.rstrip("/") + chemin, timeout=httpx.Timeout(timeout, connect=6), **k)
+        d = r.json()
+    except httpx.TimeoutException as e:
+        raise Indisponible("Ollama met trop de temps à répondre. Essaie un modèle plus petit.") from e
+    except (httpx.HTTPError, httpx.InvalidURL, ValueError) as e:
+        raise Indisponible("Ollama ne répond pas à cette adresse. Est-il lancé, et le VPN actif ?") from e
+    if not isinstance(d, dict):
+        raise Indisponible("Cette adresse n'est pas celle d'un serveur Ollama.")
+    if r.status_code != 200:
+        raise Indisponible(f"Ollama refuse la demande : {str(d.get('error', r.status_code))[:300]}")
+    return d
+
+
+def modeles_ollama(url):
+    return sorted(m["name"] for m in appel_ollama("GET", url, "/api/tags", 10).get("models") or [])
+
+
+def par_ollama(acces, phrase, champs, recette):
+    url, modele = acces["url"], acces["modele"]
+    # Un modèle déjà chargé sert tel quel : changer ses options le rechargerait, au détriment de ceux qui l'utilisent.
+    charge = any(modele in (m.get("name"), m.get("model")) for m in appel_ollama("GET", url, "/api/ps", 10).get("models") or [])
+    k = {} if charge else {"keep_alive": "15m" if acces["sans_carte"] else "3m", "options": {"num_ctx": 4096, **({"num_gpu": 0} if acces["sans_carte"] else {})}}
+    d = appel_ollama("POST", url, "/api/chat", 180, json={
+        "model": modele, "stream": False, "think": False, "format": Traduction.model_json_schema(), **k,
+        "messages": [{"role": "system", "content": CONSIGNE.format(style=STYLES[recette])},
+                     {"role": "user", "content": json.dumps({"phrase": phrase, "champs": champs}, ensure_ascii=False)}]})
+    try:
+        t = Traduction.model_validate_json(d["message"]["content"])
+        if not t.phrase.strip():
+            raise ValueError("phrase vide")
+    except (KeyError, TypeError, ValueError) as e:
+        raise Indisponible("Ollama a donné une réponse incomplète. Essaie encore, ou choisis un autre modèle.") from e
+    return t.phrase.strip(), t.champs.model_dump()
+
+
+SERVICES = {"claude": par_claude, "google": par_google, "ollama": par_ollama}
+A_CLE = ("claude", "google")
 
 
 def cles(reglages):
     """L'environnement passe avant la clé enregistrée dans Réglages."""
-    return {s: os.environ.get(f"ATELIER_CLE_{s.upper()}") or reglages.get(f"_cle_{s}", "") for s in SERVICES}
+    return {s: os.environ.get(f"ATELIER_CLE_{s.upper()}") or reglages.get(f"_cle_{s}", "") for s in A_CLE}
+
+
+def ollama(reglages):
+    return {"url": reglages.get("_ollama_url", ""), "modele": reglages.get("_ollama_modele", ""), "sans_carte": reglages.get("_ollama_sans_carte", "1") == "1"}
+
+
+def acces(service, reglages):
+    """Ce qu'il faut pour appeler ce service, ou rien s'il n'est pas réglé."""
+    if service == "ollama":
+        o = ollama(reglages)
+        return o if o["url"] and o["modele"] else None
+    return cles(reglages)[service]
 
 
 def traduire(service, cle, phrase, champs, recette):

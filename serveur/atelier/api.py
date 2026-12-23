@@ -178,22 +178,48 @@ def lire_traduction():
     """Dit quelles clés existent, sans jamais les montrer."""
     with ouvrir() as b:
         r = reglages(b)
-    c = traduction.cles(r)
-    return {"service": r.get("_traducteur", "claude"), "cles": {s: bool(v) for s, v in c.items()}, "noms": traduction.NOMS}
+    service = r.get("_traducteur", "claude")
+    return {"service": service, "pret": bool(traduction.acces(service, r)), "cles": {s: bool(v) for s, v in traduction.cles(r).items()},
+            "ollama": traduction.ollama(r), "noms": traduction.NOMS}
+
+
+AdresseOllama = Annotated[str, StringConstraints(strip_whitespace=True, max_length=300, pattern=r"^https?://[^\s/@?#]+/?$")]
+
+
+class OllamaReglages(BaseModel):
+    url: AdresseOllama
+    modele: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=200)]
+    sans_carte: bool = True
 
 
 class TraductionReglages(BaseModel):
-    service: Literal["claude", "google"]
+    service: Literal["claude", "google", "ollama"]
     cles: dict[Literal["claude", "google"], Annotated[str, StringConstraints(strip_whitespace=True, max_length=500, pattern=r"^[\x21-\x7e]*$")]] = {}
+    ollama: OllamaReglages | None = None
 
 
 @app.put("/api/traduction", dependencies=Garde)
 def ecrire_traduction(x: TraductionReglages):
     """Une clé absente reste inchangée, une clé vide est effacée."""
+    v = {"_traducteur": x.service, **{f"_cle_{s}": c for s, c in x.cles.items()}}
+    if x.ollama:
+        v |= {"_ollama_url": x.ollama.url.rstrip("/"), "_ollama_modele": x.ollama.modele, "_ollama_sans_carte": str(int(x.ollama.sans_carte))}
     with ouvrir() as b:
-        for k, v in {"_traducteur": x.service, **{f"_cle_{s}": c for s, c in x.cles.items()}}.items():
-            b.execute("INSERT INTO reglages VALUES (?,?) ON CONFLICT(cle) DO UPDATE SET valeur=excluded.valeur", (k, v))
+        for k, valeur in v.items():
+            b.execute("INSERT INTO reglages VALUES (?,?) ON CONFLICT(cle) DO UPDATE SET valeur=excluded.valeur", (k, valeur))
     return lire_traduction()
+
+
+class ServeurOllama(BaseModel):
+    url: AdresseOllama
+
+
+@app.post("/api/traduction/modeles", dependencies=Garde)
+def modeles_ollama(x: ServeurOllama):
+    try:
+        return traduction.modeles_ollama(x.url)
+    except traduction.Indisponible as e:
+        raise HTTPException(502, str(e)) from e
 
 
 class MachineEntree(BaseModel):
@@ -313,11 +339,11 @@ def traduire(x: ATraduire):
     with ouvrir() as b:
         r = reglages(b)
     service = r.get("_traducteur", "claude")
-    cle = traduction.cles(r)[service]
-    if not cle:
-        raise HTTPException(409, f"Ajoute ta clé {traduction.NOMS[service]} dans Réglages pour traduire.")
+    acces = traduction.acces(service, r)
+    if not acces:
+        raise HTTPException(409, "Choisis un traducteur dans Réglages pour traduire." if service == "ollama" else f"Ajoute ta clé {traduction.NOMS[service]} dans Réglages pour traduire.")
     try:
-        return traduction.traduire(service, cle, x.phrase, x.champs, x.recette)
+        return traduction.traduire(service, acces, x.phrase, x.champs, x.recette)
     except traduction.Indisponible as e:
         raise HTTPException(424, str(e)) from e
 

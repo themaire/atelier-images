@@ -11,8 +11,9 @@ export interface Image { id: number; origine: 'calcul' | 'import'; src: { fichie
 export interface Projet { id: number; nom: string; images: number; apercu: string[]; }
 export interface Phrase { id: number; nom: string; champ: string; texte: string; }
 export interface Reglages { nuit_debut: string; nuit_fin: string; recette: string; format: Format; }
-export type Service = 'claude' | 'google';
-export interface Traduction { service: Service; cles: Record<Service, boolean>; noms: Record<Service, string>; }
+export type Service = 'claude' | 'google' | 'ollama';
+export interface Ollama { url: string; modele: string; sans_carte: boolean; }
+export interface Traduction { service: Service; pret: boolean; cles: Partial<Record<Service, boolean>>; ollama: Ollama; noms: Record<Service, string>; }
 interface File { actifs: Travail[]; recents: Travail[]; durees: Record<string, number>; }
 
 @Injectable({ providedIn: 'root' })

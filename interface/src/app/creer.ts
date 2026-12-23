@@ -24,7 +24,7 @@ import { Champ, Champs, Texte, VIDE, conseils, editer, relire, remplir, valeur, 
         <div class="rangee ligne-phrase">
           <label for="phrase">Ta phrase</label>
           @if (a.traduction(); as t) {
-            @if (t.cles[t.service]) { <button type="button" (click)="traduire()" [disabled]="traduit() || !b.texte().phrase.trim()" [title]="'Ta phrase est envoyée à ' + t.noms[t.service]">{{ traduit() ? 'Traduction…' : 'Traduire en anglais' }}</button> }
+            @if (t.pret) { <button type="button" (click)="traduire()" [disabled]="traduit() || !b.texte().phrase.trim()" [title]="'Ta phrase est envoyée à ' + t.noms[t.service]">{{ traduit() ? 'Traduction…' : 'Traduire en anglais' }}</button> }
             @else { <a class="bouton" routerLink="/reglages" fragment="traduction">Activer la traduction</a> }
           }
         </div>

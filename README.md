@@ -40,7 +40,7 @@ docker compose start
 | `serveur/atelier/api.py` | API, seule à répondre au navigateur |
 | `serveur/atelier/ouvrier.py` | un fil par machine : tunnel, envoi, suivi, rangement |
 | `serveur/atelier/recettes.py` | graphes ComfyUI, repris du skill images-comfyui |
-| `serveur/atelier/traduction.py` | traduction de la phrase, par Claude ou Google |
+| `serveur/atelier/traduction.py` | traduction de la phrase, par Claude, Ollama ou Google |
 | `interface/src/app/phrase.ts` | lien entre la phrase libre et les champs guidés |
 
 L'API et l'ouvrier ne se parlent que par la base. L'ouvrier n'annule que ses propres calculs et ne rend une carte que si sa file est vide.

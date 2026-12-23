@@ -4,6 +4,11 @@ Le plus récent en haut. Chaque entrée dit ce qui change pour l'utilisateur et 
 
 ## 23/12/2026
 
+### Traduire avec Ollama
+- Troisième traducteur dans Réglages : un modèle Ollama sur sa propre machine, sans clé. L'adresse, le modèle et l'usage de la carte se choisissent.
+- Par défaut le modèle travaille sur le processeur, pour laisser la carte aux images. Un modèle déjà chargé est utilisé tel quel.
+- Mesuré : Gemma 26b déjà chargé sur la carte du serveur, 3 à 4 s, fidèle. Gemma e4b sur le processeur du serveur, 11 à 19 s, correct. Sur un Raspberry Pi, granite 3b et phi3 vont en 16 à 90 s mais déforment la phrase ; Gemma 12b est fidèle mais demande 2 minutes ou plus, et dépasse parfois la limite de 3 minutes.
+
 ### Le tunnel vers le serveur ne se fige plus
 - Correction : quand ComfyUI restait longtemps éteint sur le serveur, la connexion se bloquait. La carte semblait ensuite hors ligne alors qu'elle tournait. Une connexion muette est maintenant remplacée toute seule.
 

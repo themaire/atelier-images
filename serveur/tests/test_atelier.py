@@ -331,6 +331,46 @@ def test_traduire_par_google(client, monkeypatch):
     client.put("/api/traduction", json={"service": "claude", "cles": {"google": ""}})
 
 
+def faux_ollama(monkeypatch, charges=(), reponse=None):
+    vus = []
+
+    def request(methode, url, timeout, json=None):
+        vus.append((methode, url, json))
+        noms = lambda l: {"models": [{"name": n, "model": n} for n in l]}
+        corps = noms(["petit", "grand"]) if url.endswith("/api/tags") else noms(charges) if url.endswith("/api/ps") else {"message": {"content": reponse}}
+        return traduction.httpx.Response(200, json=corps)
+    monkeypatch.setattr(traduction.httpx, "request", request)
+    return vus
+
+
+def test_traduire_par_ollama(client, monkeypatch):
+    vide = dict.fromkeys(("cadre", "sujet", "action", "decor", "lumiere", "style"), "")
+    rep = json.dumps({"phrase": "a backlit fox", "champs": {**vide, "sujet": "fox"}})
+    vus = faux_ollama(monkeypatch, reponse=rep)
+    assert client.post("/api/traduction/modeles", json={"url": "http://h:11434"}).json() == ["grand", "petit"]
+    assert client.put("/api/traduction", json={"service": "ollama"}).json()["pret"] is False
+    assert client.post("/api/traduire", json={"phrase": "x"}).status_code == 409
+    o = {"url": "http://h:11434/", "modele": "petit"}
+    r = client.put("/api/traduction", json={"service": "ollama", "ollama": o}).json()
+    assert r["pret"] and r["ollama"] == {"url": "http://h:11434", "modele": "petit", "sans_carte": True}
+    assert "h:11434" not in client.get("/api/reglages").text
+    r = client.post("/api/traduire", json={"phrase": "un renard", "champs": {"sujet": "un renard"}}).json()
+    assert r == {"phrase": "a backlit fox", "champs": {"sujet": "fox"}, "service": "Ollama"}
+    methode, url, corps = vus[-1]
+    assert url == "http://h:11434/api/chat" and corps["options"]["num_gpu"] == 0 and corps["format"]["type"] == "object"
+    vus = faux_ollama(monkeypatch, charges=["petit"], reponse=rep)          # déjà chargé par quelqu'un : on n'y touche pas
+    client.post("/api/traduire", json={"phrase": "un renard"})
+    assert "options" not in vus[-1][2] and "keep_alive" not in vus[-1][2]
+    faux_ollama(monkeypatch, reponse='{"phrase": "a')
+    assert "incomplète" in client.post("/api/traduire", json={"phrase": "x"}).json()["detail"]
+    assert client.put("/api/traduction", json={"service": "ollama", "ollama": {**o, "url": "file:///etc"}}).status_code == 422
+    client.put("/api/traduction", json={"service": "claude"})
+
+
+def test_ollama_absent_reste_clair():
+    with pytest.raises(traduction.Indisponible, match="ne répond pas"): traduction.modeles_ollama("http://127.0.0.1:9")
+
+
 def faux_claude(monkeypatch, statut, corps):
     """Répond à la place de l'API, sous le vrai SDK : la forme de la demande est donc vérifiée."""
     import httpx2

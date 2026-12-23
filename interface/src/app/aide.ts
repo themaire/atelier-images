@@ -30,7 +30,13 @@ import { RouterLink } from '@angular/router';
 
       <h2 id="traduire">Traduire en anglais</h2>
       <p>Les modèles comprennent mieux l’anglais. Écris en français, puis clique sur « Traduire en anglais ». « Revenir à ma phrase » annule la traduction.</p>
-      <p>Il faut une clé d’accès, à enregistrer une fois dans <a routerLink="/reglages" fragment="traduction">Réglages</a>. Seule ta phrase est envoyée, et seulement quand tu cliques.</p>
+      <p>Choisis d’abord ton traducteur dans <a routerLink="/reglages" fragment="traduction">Réglages</a> :</p>
+      <dl>
+        <dt>Claude</dt><dd>Adapté aux modèles d’image. Il demande une clé payante à l’usage.</dd>
+        <dt>Ollama</dt><dd>Un modèle installé sur ta propre machine, comme Gemma. Sans clé, un peu plus lent. Donne son adresse, clique sur « Voir les modèles » et choisis-en un.</dd>
+        <dt>Google</dt><dd>Mot à mot. Il demande une clé.</dd>
+      </dl>
+      <p>Seule ta phrase est envoyée, et seulement quand tu cliques. Relis la traduction avant de créer : un petit modèle peut se tromper.</p>
 
       <h2 id="options">Les options de création</h2>
       <dl>
