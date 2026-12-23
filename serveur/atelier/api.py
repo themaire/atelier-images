@@ -1,0 +1,549 @@
+"""API de l'Atelier. Elle lit et écrit la base ; l'ouvrier parle aux machines."""
+import hashlib
+import hmac
+import io
+import json
+import os
+import re
+import secrets
+import statistics
+import tempfile
+import time
+import uuid
+import warnings
+import zipfile
+from contextlib import asynccontextmanager
+from datetime import datetime
+from typing import Annotated, Literal
+from urllib.parse import unquote
+
+from fastapi import Depends, FastAPI, HTTPException, Request, Response
+from fastapi.concurrency import run_in_threadpool
+from fastapi.responses import FileResponse, JSONResponse
+from PIL import Image, ImageOps
+from pydantic import BaseModel, Field, StringConstraints, field_validator
+from starlette.background import BackgroundTask
+
+from .base import IMAGES, REGLAGES, ajouter, modifier, ouvrir, preparer, reglages, vignette
+from .machine import NOM_SSH
+from .recettes import RECETTES
+
+MOT_DE_PASSE = os.environ.get("ATELIER_MOT_DE_PASSE", "")
+SANS_MOT_DE_PASSE = os.environ.get("ATELIER_SANS_MOT_DE_PASSE") == "1"
+DUREE_SESSION = 30 * 86400
+
+
+@asynccontextmanager
+async def vie(_):
+    if not MOT_DE_PASSE and not SANS_MOT_DE_PASSE:
+        raise RuntimeError("ATELIER_MOT_DE_PASSE est vide : l'Atelier refuse de démarrer sans mot de passe.")
+    preparer()
+    yield
+
+
+app = FastAPI(title="L'Atelier", lifespan=vie, docs_url=None, redoc_url=None, openapi_url=None)
+
+
+@app.middleware("http")
+async def meme_site(req: Request, suite):
+    if req.method not in ("GET", "HEAD") and req.headers.get("sec-fetch-site") in ("cross-site", "same-site"):
+        return JSONResponse({"detail": "Demande venue d'un autre site"}, 403)
+    return await suite(req)
+
+
+# ---------------------------------------------------------------- session
+def signer(expire):
+    with ouvrir() as b:
+        cle = reglages(b)["_secret"] + MOT_DE_PASSE      # changer le mot de passe ferme les sessions
+    return f"{expire}.{hmac.new(cle.encode(), str(expire).encode(), hashlib.sha256).hexdigest()}"
+
+
+def connecte(req: Request):
+    if SANS_MOT_DE_PASSE and not MOT_DE_PASSE:
+        return True
+    expire = req.cookies.get("atelier", "").split(".")[0]
+    return expire.isdigit() and int(expire) > time.time() and hmac.compare_digest(signer(int(expire)), req.cookies["atelier"])
+
+
+def exiger(req: Request):
+    if not connecte(req):
+        raise HTTPException(401, "Connexion nécessaire")
+
+
+echecs: list[float] = []
+
+
+class Connexion(BaseModel):
+    mot_de_passe: str = Field(max_length=500)
+
+
+@app.post("/api/connexion")
+def connexion(x: Connexion, req: Request, rep: Response):
+    echecs[:] = [t for t in echecs if t > time.time() - 60]
+    if len(echecs) >= 8:
+        raise HTTPException(429, "Trop d'essais. Attends une minute.")
+    if not MOT_DE_PASSE or not hmac.compare_digest(x.mot_de_passe.encode(), MOT_DE_PASSE.encode()):
+        echecs.append(time.time())
+        raise HTTPException(403, "Mot de passe incorrect")
+    https = req.headers.get("x-forwarded-proto", req.url.scheme) == "https"
+    rep.set_cookie("atelier", signer(int(time.time()) + DUREE_SESSION), max_age=DUREE_SESSION, httponly=True, samesite="strict", secure=https)
+    return {"connecte": True}
+
+
+@app.get("/api/session")
+def session(req: Request):
+    return {"connecte": connecte(req)}
+
+
+@app.post("/api/deconnexion")
+def deconnexion(rep: Response):
+    rep.delete_cookie("atelier")
+    return {"connecte": False}
+
+
+@app.get("/api/sante")
+def sante():
+    with ouvrir() as b:
+        b.execute("SELECT 1")
+    return {"ok": True}
+
+
+# ---------------------------------------------------------------- outils
+Garde = [Depends(exiger)]
+Court = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=120)]
+
+
+def ligne(r):
+    d = dict(r)
+    for k in ("champs", "etat", "reglages"):
+        if k in d:
+            d[k] = json.loads(d[k])
+    return d
+
+
+def trouver(b, table, id_):
+    r = b.execute(f"SELECT * FROM {table} WHERE id=?", (id_,)).fetchone()
+    if not r:
+        raise HTTPException(404, "Introuvable")
+    return r
+
+
+def verifier_liens(b, projet_id=None, machine_id=None):
+    if projet_id is not None:
+        trouver(b, "projets", projet_id)
+    if machine_id is not None:
+        trouver(b, "machines", machine_id)
+
+
+# ---------------------------------------------------------------- réglages et machines
+@app.get("/api/recettes", dependencies=Garde)
+def lire_recettes():
+    return [{"cle": k, **{c: v for c, v in r.items() if c != "graphe"}} for k, r in RECETTES.items()]
+
+
+@app.get("/api/reglages", dependencies=Garde)
+def lire_reglages():
+    with ouvrir() as b:
+        return {k: v for k, v in reglages(b).items() if k in REGLAGES}
+
+
+Heure = Annotated[str, StringConstraints(pattern=r"^([01]\d|2[0-3]):[0-5]\d$")]
+
+
+class Reglages(BaseModel):
+    nuit_debut: Heure
+    nuit_fin: Heure
+    recette: Literal["zimage", "sdxl"]
+    format: Literal["vertical", "carre", "paysage"]
+
+
+@app.put("/api/reglages", dependencies=Garde)
+def ecrire_reglages(x: Reglages):
+    with ouvrir() as b:
+        for k, v in x.model_dump().items():
+            b.execute("UPDATE reglages SET valeur=? WHERE cle=?", (v, k))
+    return x
+
+
+class MachineEntree(BaseModel):
+    nom: Court
+    type: Literal["direct", "ssh"]
+    url: str | None = Field(None, max_length=300)
+    ssh_hote: str | None = Field(None, max_length=200)
+    ssh_utilisateur: str | None = Field(None, max_length=100)
+    ssh_port: int | None = Field(None, ge=1, le=65535)
+    port_distant: int = Field(8188, ge=1, le=65535)
+    cmd_demarrer: str | None = Field(None, max_length=300)
+    cmd_arreter: str | None = Field(None, max_length=300)
+    active: bool = True
+    rendre_auto: bool = True
+
+    @field_validator("url", "ssh_hote", "ssh_utilisateur", "cmd_demarrer", "cmd_arreter")
+    @classmethod
+    def nettoyer(cls, v):
+        v = (v or "").strip()
+        if "\n" in v or "\r" in v:
+            raise ValueError("une seule ligne")
+        return v or None
+
+    def controler(self):
+        if self.type == "direct" and not re.match(r"^https?://[^\s/]+", self.url or ""):
+            raise HTTPException(422, "Indique une adresse, par exemple http://127.0.0.1:8188")
+        if self.type == "ssh" and not NOM_SSH.match(self.ssh_hote or ""):
+            raise HTTPException(422, "Indique un hôte SSH valide")
+        if self.ssh_utilisateur and not NOM_SSH.match(self.ssh_utilisateur):
+            raise HTTPException(422, "Nom d'utilisateur SSH non valide")
+
+
+@app.get("/api/machines", dependencies=Garde)
+def lire_machines():
+    with ouvrir() as b:
+        return [ligne(m) for m in b.execute("SELECT * FROM machines ORDER BY id")]
+
+
+@app.post("/api/machines", dependencies=Garde)
+def creer_machine(x: MachineEntree):
+    x.controler()
+    with ouvrir() as b:
+        return ligne(trouver(b, "machines", ajouter(b, "machines", x.model_dump())))
+
+
+@app.put("/api/machines/{i}", dependencies=Garde)
+def changer_machine(i: int, x: MachineEntree):
+    x.controler()
+    with ouvrir() as b:
+        trouver(b, "machines", i)
+        modifier(b, "machines", i, x.model_dump())
+        return ligne(trouver(b, "machines", i))
+
+
+@app.delete("/api/machines/{i}", dependencies=Garde)
+def oter_machine(i: int):
+    with ouvrir() as b:
+        trouver(b, "machines", i)
+        if b.execute("SELECT 1 FROM travaux WHERE prise_par=? AND statut IN ('envoye','calcul')", (i,)).fetchone():
+            raise HTTPException(409, "Un calcul est en cours sur cette machine")
+        b.execute("UPDATE travaux SET machine_id=NULL WHERE machine_id=? AND statut='attente'", (i,))
+        b.execute("DELETE FROM machines WHERE id=?", (i,))
+    return {"ok": True}
+
+
+class Ordre(BaseModel):
+    action: Literal["demarrer", "arreter", "tester"]
+
+
+@app.post("/api/machines/{i}/ordre", dependencies=Garde)
+def ordonner(i: int, x: Ordre):
+    with ouvrir() as b:
+        if trouver(b, "machines", i)["ordre"]:
+            raise HTTPException(409, "Une action est déjà en cours sur cette machine")
+        modifier(b, "machines", i, {"ordre": x.action})
+    return {"ok": True}
+
+
+# ---------------------------------------------------------------- travaux
+class Demande(BaseModel):
+    phrase: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=6000)]
+    champs: dict[Literal["cadre", "sujet", "action", "decor", "lumiere", "style"], Annotated[str, Field(max_length=2000)]] = {}
+    contre: str = Field("", max_length=2000)
+    recette: Literal["zimage", "sdxl"] = "zimage"
+    largeur: int = Field(ge=256, le=2048)
+    hauteur: int = Field(ge=256, le=2048)
+    graine: int | None = Field(None, ge=0, le=2**53 - 1)
+    nombre: int = Field(1, ge=1, le=24)
+    machine_id: int | None = None
+    projet_id: int | None = None
+    parent_id: int | None = None
+    nuit: bool = False
+
+
+def deposer(b, x: Demande, lien=None):
+    verifier_liens(b, x.projet_id, x.machine_id)
+    if x.parent_id is not None:
+        parent = trouver(b, "images", x.parent_id)
+        lien = lien or ("graine" if x.graine == parent["graine"] else "reprise")
+    commun = x.model_dump(exclude={"graine", "nombre"})
+    commun.update(champs=json.dumps(x.champs, ensure_ascii=False), largeur=x.largeur // 16 * 16, hauteur=x.hauteur // 16 * 16, lien=lien)
+    # Une graine choisie ne sert qu'à la première image ; les suivantes en tirent d'autres.
+    graines = [x.graine if k == 0 and x.graine is not None else secrets.randbelow(2**32) for k in range(x.nombre)]
+    return [ajouter(b, "travaux", {**commun, "graine": g}) for g in graines]
+
+
+@app.post("/api/travaux", dependencies=Garde)
+def creer_travaux(x: Demande):
+    with ouvrir() as b:
+        return {"ids": deposer(b, x)}
+
+
+class Cousines(BaseModel):
+    nombre: int = Field(4, ge=1, le=24)
+
+
+@app.post("/api/images/{i}/cousines", dependencies=Garde)
+def cousines(i: int, x: Cousines):
+    with ouvrir() as b:
+        im = ligne(trouver(b, "images", i))
+        if im["origine"] == "import":
+            raise HTTPException(409, "Une image importée n'a pas de recette, donc pas de cousines")
+        d = Demande(**{k: im[k] for k in ("phrase", "champs", "contre", "recette", "largeur", "hauteur", "projet_id")},
+                    parent_id=i, nombre=x.nombre)
+        return {"ids": deposer(b, d, "cousine")}
+
+
+def durees(b):
+    """Secondes par million de pixels, mesurées sur les dernières images de chaque couple machine et recette."""
+    q = "SELECT machine_id, recette, calcul_s*1e6/(largeur*hauteur) v FROM images WHERE calcul_s>0 ORDER BY id DESC LIMIT 200"
+    r = {}
+    for x in b.execute(q):
+        for cle in ((x["machine_id"], x["recette"]), (None, x["recette"])):
+            r.setdefault(cle, []).append(x["v"])
+    return {k: statistics.median(v[:20]) for k, v in r.items()}
+
+
+@app.get("/api/file", dependencies=Garde)
+def lire_file():
+    with ouvrir() as b:
+        q = """SELECT *, strftime('%s','now')-strftime('%s',debut_le) ecoule FROM travaux
+               WHERE statut IN ('attente','envoye','calcul')
+               ORDER BY CASE statut WHEN 'calcul' THEN 0 WHEN 'envoye' THEN 1 ELSE 2 END, priorite DESC, id"""
+        actifs = [ligne(t) for t in b.execute(q)]
+        recents = [ligne(t) for t in b.execute("SELECT * FROM travaux WHERE statut IN ('fini','rate','annule') ORDER BY fini_le DESC, id DESC LIMIT 40")]
+        d = durees(b)
+    for t in actifs:
+        v = d.get((t["prise_par"] or t["machine_id"], t["recette"])) or d.get((None, t["recette"]))
+        t["estimation_s"] = round(v * t["largeur"] * t["hauteur"] / 1e6, 1) if v else None
+    return {"actifs": actifs, "recents": recents,
+            "durees": {r: round(d[(None, r)], 2) for r in RECETTES if (None, r) in d}}
+
+
+@app.post("/api/travaux/{i}/{action}", dependencies=Garde)
+def agir(i: int, action: Literal["annuler", "devant", "relancer"]):
+    with ouvrir() as b:
+        b.execute("BEGIN IMMEDIATE")
+        t = trouver(b, "travaux", i)
+        if action == "annuler":
+            if t["statut"] == "attente":
+                b.execute("UPDATE travaux SET statut='annule', fini_le=datetime('now') WHERE id=?", (i,))
+            elif t["statut"] in ("envoye", "calcul"):
+                modifier(b, "travaux", i, {"annuler": 1})
+        elif action == "devant" and t["statut"] == "attente":
+            b.execute("UPDATE travaux SET priorite=(SELECT max(priorite)+1 FROM travaux) WHERE id=?", (i,))
+        elif action == "relancer" and t["statut"] in ("rate", "annule"):
+            modifier(b, "travaux", i, {"statut": "attente", "prise_par": None, "prompt_id": None, "tentatives": 0,
+                                       "annuler": 0, "erreur": None, "debut_le": None, "fini_le": None})
+    return {"ok": True}
+
+
+# ---------------------------------------------------------------- galerie
+@app.get("/api/images", dependencies=Garde)
+def lire_images(q: str = "", projet_id: int | None = None, favori: bool = False, corbeille: bool = False,
+                avant: int | None = None, limite: int = 60, origine: Literal["calcul", "import"] | None = None):
+    ou, v = ["corbeille=?"], [int(corbeille)]
+    for mot in q.split()[:10]:
+        motif = "%" + re.sub(r"([\\%_])", r"\\\1", mot) + "%"
+        ou.append("(phrase LIKE ? ESCAPE '\\' OR etiquettes LIKE ? ESCAPE '\\' OR CAST(graine AS TEXT)=?)")
+        v += [motif, motif, mot]
+    if projet_id is not None:
+        ou.append("projet_id=?")
+        v.append(projet_id)
+    if favori:
+        ou.append("favori=1")
+    if origine:
+        ou.append("origine=?")
+        v.append(origine)
+    if avant is not None:
+        ou.append("id<?")
+        v.append(avant)
+    with ouvrir() as b:
+        r = b.execute(f"SELECT * FROM images WHERE {' AND '.join(ou)} ORDER BY id DESC LIMIT ?", (*v, max(1, min(limite, 200))))
+        return [ligne(i) for i in r]
+
+
+@app.get("/api/images/{i}", dependencies=Garde)
+def lire_image(i: int):
+    with ouvrir() as b:
+        im = ligne(trouver(b, "images", i))
+        ascendants, vus, p = [], {i}, im["parent_id"]
+        while p and p not in vus:
+            vus.add(p)
+            r = b.execute("SELECT * FROM images WHERE id=?", (p,)).fetchone()
+            if not r:
+                break
+            ascendants.insert(0, ligne(r))
+            p = r["parent_id"]
+        im["ascendants"] = ascendants
+        im["descendants"] = [ligne(r) for r in b.execute("SELECT * FROM images WHERE parent_id=? AND corbeille=0 ORDER BY id", (i,))]
+    return im
+
+
+class ImageChangement(BaseModel):
+    favori: bool | None = None
+    corbeille: bool | None = None
+    projet_id: int | None = None
+    etiquettes: str | None = Field(None, max_length=500)
+
+
+@app.patch("/api/images/{i}", dependencies=Garde)
+def changer_image(i: int, x: ImageChangement):
+    v = {k: y for k, y in x.model_dump(exclude_unset=True).items() if y is not None or k == "projet_id"}
+    with ouvrir() as b:
+        trouver(b, "images", i)
+        verifier_liens(b, v.get("projet_id"))
+        modifier(b, "images", i, v)
+        return ligne(trouver(b, "images", i))
+
+
+@app.delete("/api/images/{i}", dependencies=Garde)
+def supprimer_image(i: int):
+    with ouvrir() as b:
+        im = trouver(b, "images", i)
+        if not im["corbeille"]:
+            raise HTTPException(409, "Mets d'abord l'image à la corbeille")
+        b.execute("DELETE FROM images WHERE id=?", (i,))
+    for f in (im["fichier"], im["vignette"]):
+        (IMAGES / f).unlink(missing_ok=True)
+    return {"ok": True}
+
+
+@app.get("/api/images/{i}/{quoi}", dependencies=Garde)
+def fichier(i: int, quoi: Literal["fichier", "vignette"], telecharger: bool = False):
+    with ouvrir() as b:
+        im = trouver(b, "images", i)
+    f = IMAGES / im[quoi]
+    if not f.is_file():
+        raise HTTPException(404, "Le fichier manque dans le volume des images")
+    return FileResponse(f, filename=f"atelier-{i}{f.suffix}" if telecharger else None,
+                        headers={"Cache-Control": "private, max-age=31536000, immutable"})
+
+
+@app.get("/api/export", dependencies=Garde)
+def exporter(projet_id: int | None = None):
+    with ouvrir() as b:
+        verifier_liens(b, projet_id)
+        q = "SELECT * FROM images WHERE corbeille=0" + (" AND projet_id=?" if projet_id is not None else "")
+        images = [ligne(i) for i in b.execute(q, () if projet_id is None else (projet_id,))]
+    if not images:
+        raise HTTPException(404, "Aucune image à exporter")
+    fd, chemin = tempfile.mkstemp(suffix=".zip")
+    os.close(fd)
+    try:
+        with zipfile.ZipFile(chemin, "w", zipfile.ZIP_STORED) as z:      # les PNG sont déjà compressés
+            for im in images:
+                if (IMAGES / im["fichier"]).is_file():
+                    z.write(IMAGES / im["fichier"], f"atelier-{im['id']}{os.path.splitext(im['fichier'])[1]}")
+            z.writestr("recettes.json", json.dumps(images, indent=1, ensure_ascii=False))
+    except BaseException:
+        os.unlink(chemin)
+        raise
+    return FileResponse(chemin, filename="atelier-images.zip", background=BackgroundTask(os.unlink, chemin))
+
+
+# ---------------------------------------------------------------- projets et bibliothèque de phrases
+class Projet(BaseModel):
+    nom: Court
+
+
+@app.get("/api/projets", dependencies=Garde)
+def lire_projets():
+    with ouvrir() as b:
+        return [{**dict(p), "apercu": json.loads(p["apercu"])} for p in b.execute("""SELECT p.*, count(i.id) images,
+                (SELECT json_group_array(id) FROM (SELECT id FROM images WHERE projet_id=p.id AND corbeille=0 ORDER BY id DESC LIMIT 4)) apercu
+                FROM projets p
+                LEFT JOIN images i ON i.projet_id=p.id AND i.corbeille=0 GROUP BY p.id ORDER BY p.nom COLLATE NOCASE""")]
+
+
+@app.post("/api/projets", dependencies=Garde)
+def creer_projet(x: Projet):
+    with ouvrir() as b:
+        return dict(trouver(b, "projets", ajouter(b, "projets", {"nom": x.nom})))
+
+
+@app.patch("/api/projets/{i}", dependencies=Garde)
+def renommer_projet(i: int, x: Projet):
+    with ouvrir() as b:
+        trouver(b, "projets", i)
+        modifier(b, "projets", i, {"nom": x.nom})
+    return {"ok": True}
+
+
+@app.delete("/api/projets/{i}", dependencies=Garde)
+def supprimer_projet(i: int):
+    """Les images restent dans la galerie, sans projet."""
+    with ouvrir() as b:
+        trouver(b, "projets", i)
+        b.execute("DELETE FROM projets WHERE id=?", (i,))
+    return {"ok": True}
+
+
+POIDS_MAX = 40 * 2**20
+PIXELS_MAX = 80_000_000
+FORMATS = {"JPEG": ".jpg", "PNG": ".png", "WEBP": ".webp"}
+
+
+@app.post("/api/projets/{i}/images", dependencies=Garde)
+async def importer(i: int, req: Request):
+    """Une image par demande, envoyée telle quelle. Son nom arrive dans l'en-tête X-Nom."""
+    contenu = bytearray()
+    async for bloc in req.stream():
+        contenu += bloc
+        if len(contenu) > POIDS_MAX:
+            raise HTTPException(413, "Image trop lourde : 40 Mo au maximum")
+    nom = unquote(req.headers.get("x-nom", ""))[:200]
+    return await run_in_threadpool(ranger_import, i, bytes(contenu), nom)
+
+
+def ranger_import(i, contenu, nom):
+    with ouvrir() as b:
+        trouver(b, "projets", i)
+    try:
+        with warnings.catch_warnings():
+            warnings.simplefilter("ignore", Image.DecompressionBombWarning)      # la taille est vérifiée juste après
+            im = Image.open(io.BytesIO(contenu), formats=list(FORMATS))
+            if im.width * im.height > PIXELS_MAX:
+                raise HTTPException(413, "Image trop grande : 80 millions de pixels au maximum")
+            suffixe = FORMATS[im.format]
+            im = ImageOps.exif_transpose(im)
+            im.load()
+    except HTTPException:
+        raise
+    except Exception as e:
+        raise HTTPException(415, "Fichier non reconnu. Formats acceptés : JPEG, PNG, WebP") from e
+    base = f"{datetime.now():%Y/%m}/{uuid.uuid4().hex}"
+    fichier, apercu = base + suffixe, base + ".vignette.webp"
+    (IMAGES / fichier).parent.mkdir(parents=True, exist_ok=True)
+    try:
+        (IMAGES / fichier).write_bytes(contenu)
+        vignette(im, IMAGES / apercu)
+        with ouvrir() as b:
+            return ligne(trouver(b, "images", ajouter(b, "images", {
+                "origine": "import", "fichier": fichier, "vignette": apercu, "largeur": im.width, "hauteur": im.height,
+                "phrase": os.path.splitext(nom)[0] or "Image importée", "recette": "import", "graine": 0, "projet_id": i})))
+    except BaseException:
+        for f in (fichier, apercu):
+            (IMAGES / f).unlink(missing_ok=True)
+        raise
+
+
+class Phrase(BaseModel):
+    nom: Court
+    champ: Literal["phrase", "cadre", "sujet", "action", "decor", "lumiere", "style"]
+    texte: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=6000)]
+
+
+@app.get("/api/phrases", dependencies=Garde)
+def lire_phrases():
+    with ouvrir() as b:
+        return [dict(p) for p in b.execute("SELECT * FROM phrases ORDER BY champ, nom COLLATE NOCASE")]
+
+
+@app.post("/api/phrases", dependencies=Garde)
+def creer_phrase(x: Phrase):
+    with ouvrir() as b:
+        return dict(trouver(b, "phrases", ajouter(b, "phrases", x.model_dump())))
+
+
+@app.delete("/api/phrases/{i}", dependencies=Garde)
+def oter_phrase(i: int):
+    with ouvrir() as b:
+        b.execute("DELETE FROM phrases WHERE id=?", (i,))
+    return {"ok": True}

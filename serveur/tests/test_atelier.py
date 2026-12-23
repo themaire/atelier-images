@@ -1,0 +1,212 @@
+import io
+import json
+import os
+import sys
+import tempfile
+import threading
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from urllib.parse import urlparse
+
+import pytest
+
+os.environ["ATELIER_DONNEES"] = tempfile.mkdtemp()
+os.environ["ATELIER_MOT_DE_PASSE"] = "secret-é"
+sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+from fastapi.testclient import TestClient  # noqa: E402
+from PIL import Image  # noqa: E402
+
+from atelier import api, base, machine, ouvrier  # noqa: E402
+
+D = {"phrase": "a red fox in the snow", "largeur": 1088, "hauteur": 1920}
+
+
+class FauxComfy:
+    """Assez de ComfyUI pour vérifier l'ouvrier, avec le travail d'un autre programme dans la file."""
+    def __init__(self):
+        self.en_cours, self.attente, self.historique, self.appels, self.k = [], ["autre"], {}, [], 0
+        moi = self
+
+        class H(BaseHTTPRequestHandler):
+            def log_message(self, *a): pass
+
+            def rep(self, x, brut=False):
+                d = x if brut else json.dumps(x).encode()
+                self.send_response(200); self.send_header("Content-Length", str(len(d))); self.end_headers(); self.wfile.write(d)
+
+            def do_GET(self):
+                p = urlparse(self.path).path
+                if p == "/system_stats": self.rep({"system": {"comfyui_version": "test"}, "devices": [{"name": "Carte", "vram_total": 16, "vram_free": 8}]})
+                elif p == "/queue": self.rep({"queue_running": [[0, x] for x in moi.en_cours], "queue_pending": [[0, x] for x in moi.attente]})
+                elif p == "/object_info/UNETLoader": self.rep({"UNETLoader": {"input": {"required": {"unet_name": [["z_image_turbo_bf16.safetensors"]]}}}})
+                elif p.startswith("/object_info/"): self.rep({"CheckpointLoaderSimple": {"input": {"required": {"ckpt_name": ["COMBO", {"options": []}]}}}})
+                elif p.startswith("/history/"): x = p.split("/")[-1]; self.rep({x: moi.historique[x]} if x in moi.historique else {})
+                elif p == "/view": f = io.BytesIO(); Image.new("RGB", (1088, 1920), "red").save(f, "PNG"); self.rep(f.getvalue(), True)
+
+            def do_POST(self):
+                x = json.loads(self.rfile.read(int(self.headers["Content-Length"]))); moi.appels.append((self.path, x))
+                if self.path == "/prompt": moi.k += 1; moi.attente.append(f"p{moi.k}"); self.rep({"prompt_id": f"p{moi.k}", "node_errors": {}})
+                else:
+                    moi.attente = [a for a in moi.attente if a not in x.get("delete", [])]; self.rep({})
+        self.s = ThreadingHTTPServer(("127.0.0.1", 0), H)
+        threading.Thread(target=self.s.serve_forever, daemon=True).start()
+        self.url = f"http://127.0.0.1:{self.s.server_port}"
+
+    def finir(self, p, ok=True):
+        self.attente = [a for a in self.attente if a != p]
+        m = [["execution_start", {"timestamp": 1000}], ["execution_success", {"timestamp": 18000}]] if ok else [["execution_error", {"exception_message": "out of memory"}]]
+        self.historique[p] = {"status": {"status_str": "success" if ok else "error", "messages": m},
+                              "outputs": {"10": {"images": [{"filename": "a.png", "subfolder": "", "type": "temp"}]}}}
+
+
+@pytest.fixture
+def client():
+    with TestClient(api.app) as c:
+        with base.ouvrir() as b:
+            for t in ("travaux", "images", "machines", "projets", "phrases"): b.execute(f"DELETE FROM {t}")
+        api.echecs.clear()
+        assert c.post("/api/connexion", json={"mot_de_passe": "secret-é"}).status_code == 200
+        yield c
+
+
+@pytest.fixture
+def poste(client):
+    f = FauxComfy()
+    i = client.post("/api/machines", json={"nom": "Faux", "type": "direct", "url": f.url}).json()["id"]
+    yield client, f, ouvrier.Fil(i)
+    f.s.shutdown()
+
+
+def test_tout_est_ferme_sans_connexion():
+    with TestClient(api.app) as c:
+        for r in api.app.routes:
+            if r.path.startswith("/api/") and r.path not in ("/api/connexion", "/api/session", "/api/sante", "/api/deconnexion"):
+                p = r.path.replace("{i}", "1").replace("{action}", "annuler").replace("{quoi}", "fichier")
+                for m in r.methods - {"HEAD"}: assert c.request(m, p, json={}).status_code == 401, (m, p)
+        c.cookies.set("atelier", "9999999999.faux")
+        assert c.get("/api/images").status_code == 401
+
+
+def test_essais_de_mot_de_passe_limites(client):
+    assert [client.post("/api/connexion", json={"mot_de_passe": "non"}).status_code for _ in range(9)][-2:] == [403, 429]
+
+
+def test_autre_site_refuse(client):
+    assert client.post("/api/travaux", json=D, headers={"Sec-Fetch-Site": "cross-site"}).status_code == 403
+
+
+def test_de_la_phrase_a_la_galerie(poste):
+    c, f, fil = poste
+    c.post("/api/travaux", json={**D, "graine": 7, "nombre": 3})
+    fil.tour()
+    a = c.get("/api/file").json()["actifs"]
+    assert [t["statut"] for t in a] == ["envoye", "envoye", "attente"] and a[0]["graine"] == 7
+    f.finir("p1"); fil.tour()
+    im = c.get("/api/images").json()
+    assert len(im) == 1 and im[0]["graine"] == 7 and im[0]["calcul_s"] == 17 and im[0]["machine"] == "Faux"
+    i = im[0]["id"]
+    assert c.get(f"/api/images/{i}/fichier").content[:4] == b"\x89PNG"
+    assert c.get(f"/api/images/{i}/vignette").status_code == 200
+    assert c.get("/api/file").json()["actifs"][0]["estimation_s"] == 17
+    assert c.get("/api/export").content[:2] == b"PK"
+    c.post(f"/api/images/{i}/cousines", json={"nombre": 2})
+    x = c.get("/api/file").json()["actifs"][-1]
+    assert x["parent_id"] == i and x["lien"] == "cousine" and x["phrase"] == D["phrase"] and x["graine"] != 7
+    assert c.delete(f"/api/images/{i}").status_code == 409
+    c.patch(f"/api/images/{i}", json={"corbeille": True})
+    assert c.get("/api/images").json() == [] and c.delete(f"/api/images/{i}").status_code == 200
+    assert not list(base.IMAGES.rglob(im[0]["fichier"].split("/")[-1]))
+
+
+def test_annuler_ne_touche_pas_les_autres_programmes(poste):
+    c, f, fil = poste
+    i = c.post("/api/travaux", json=D).json()["ids"][0]
+    fil.tour(); c.post(f"/api/travaux/{i}/annuler"); fil.tour()
+    assert f.attente == ["autre"] and not [a for a in f.appels if a[0] == "/interrupt"]
+    assert c.get("/api/file").json()["recents"][0]["statut"] == "annule"
+
+
+def test_erreur_puis_relance(poste):
+    c, f, fil = poste
+    i = c.post("/api/travaux", json=D).json()["ids"][0]
+    fil.tour(); f.finir("p1", ok=False); fil.tour()
+    assert c.get("/api/file").json()["recents"][0]["erreur"] == "out of memory"
+    c.post(f"/api/travaux/{i}/relancer"); fil.tour()
+    assert c.get("/api/file").json()["actifs"][0]["statut"] == "envoye"
+
+
+def test_travail_perdu_remis_en_file(poste):
+    c, f, fil = poste
+    c.post("/api/travaux", json=D); fil.tour(); f.attente = []; fil.tour()
+    assert f.attente == ["p2"]
+
+
+def test_carte_occupee_jamais_arretee(poste):
+    c, f, fil = poste
+    c.post(f"/api/machines/{fil.id}/ordre", json={"action": "arreter"}); fil.tour()
+    m = c.get("/api/machines").json()[0]
+    assert "rien n'a été arrêté" in m["etat"]["erreur_action"] and m["ordre"] is None
+
+
+def test_recette_absente_attend(poste):
+    c, f, fil = poste
+    c.post("/api/travaux", json={**D, "recette": "sdxl"}); fil.tour()
+    assert c.get("/api/file").json()["actifs"][0]["statut"] == "attente"
+
+
+def test_auto_choisit_la_grosse_carte(poste):
+    c, f, fil = poste
+    fil.tour()
+    with base.ouvrir() as b:
+        base.ajouter(b, "machines", {"nom": "Grosse", "type": "direct", "url": "http://x", "etat": json.dumps({"en_ligne": True, "memoire": 99, "recettes": ["zimage"]})})
+    c.post("/api/travaux", json=D); fil.tour()
+    assert c.get("/api/file").json()["actifs"][0]["statut"] == "attente"
+
+
+def test_nuit():
+    r = {"nuit_debut": "22:00", "nuit_fin": "07:00"}
+    assert [ouvrier.est_la_nuit(r, h) for h in ("21:59", "22:00", "03:00", "07:00")] == [False, True, True, False]
+
+
+def test_nom_ssh_ne_devient_pas_une_option(client):
+    m = {"nom": "x", "type": "ssh", "ssh_hote": "-oProxyCommand=calc"}
+    assert client.post("/api/machines", json=m).status_code == 422
+    with pytest.raises(machine.Refus): machine.base_ssh({**m, "ssh_utilisateur": None, "ssh_port": None})
+
+
+def test_recherche_litterale(client):
+    with base.ouvrir() as b:
+        for p in ("100% wool", "red fox"):
+            base.ajouter(b, "images", {"fichier": "a", "vignette": "b", "largeur": 1, "hauteur": 1, "phrase": p, "recette": "zimage", "graine": 5})
+    assert [i["phrase"] for i in client.get("/api/images", params={"q": "%"}).json()] == ["100% wool"]
+
+
+def photo(fmt="JPEG", taille=(60, 40), **k):
+    f = io.BytesIO(); Image.new("RGB", taille, "green").save(f, fmt, **k); return f.getvalue()
+
+
+def test_importer_ses_images_dans_un_projet(client):
+    p = client.post("/api/projets", json={"nom": "Marais"}).json()["id"]
+    exif = Image.Exif(); exif[0x0112] = 6      # photo prise téléphone tourné
+    d = photo(exif=exif)
+    r = client.post(f"/api/projets/{p}/images", content=d, headers={"X-Nom": "h%C3%A9ron.jpg"}).json()
+    assert (r["phrase"], r["origine"], r["projet_id"], r["largeur"], r["hauteur"]) == ("héron", "import", p, 40, 60)
+    assert client.get(f"/api/images/{r['id']}/fichier").content == d
+    assert client.post(f"/api/images/{r['id']}/cousines", json={}).status_code == 409
+    assert client.get("/api/projets").json()[0]["apercu"] == [r["id"]]
+    assert client.get("/api/images", params={"projet_id": p, "origine": "calcul"}).json() == []
+    assert client.delete(f"/api/projets/{p}").status_code == 200
+    assert client.get("/api/images").json()[0]["projet_id"] is None
+
+
+def test_import_refuse_ce_qui_n_est_pas_une_image(client):
+    p = client.post("/api/projets", json={"nom": "x"}).json()["id"]
+    avant = len(list(base.IMAGES.rglob("*.*")))
+    for d in (b"<svg onload=alert(1)>", b"", photo("GIF"), photo()[:200]):
+        assert client.post(f"/api/projets/{p}/images", content=d).status_code == 415
+    assert client.post(f"/api/projets/{p}/images", content=b"0" * (api.POIDS_MAX + 1)).status_code == 413
+    assert client.post("/api/projets/999/images", content=photo()).status_code == 404
+    assert len(list(base.IMAGES.rglob("*.*"))) == avant
+
+
+def test_routes_bien_verifiees():
+    assert sum(r.path.startswith("/api/") for r in api.app.routes) > 25

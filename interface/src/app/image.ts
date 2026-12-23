@@ -1,0 +1,107 @@
+import { Component, computed, effect, inject, input, signal, untracked } from '@angular/core';
+import { FormsModule } from '@angular/forms';
+import { Router, RouterLink } from '@angular/router';
+import { Atelier, Image, duree } from './atelier';
+import { Brouillon } from './brouillon';
+import { Icone } from './icone';
+
+@Component({
+  selector: 'app-image',
+  imports: [FormsModule, RouterLink, Icone],
+  template: `
+    @if (i(); as i) {
+      <div class="vue">
+        <a class="grande" [href]="'/api/images/' + i.id + '/fichier'" target="_blank" title="Ouvrir en taille réelle">
+          <img [src]="'/api/images/' + i.id + '/fichier'" [alt]="i.phrase" [width]="i.largeur" [height]="i.hauteur">
+        </a>
+        <aside>
+          <div class="rangee">
+            <h1>Image {{ i.id }}</h1>
+            <button type="button" class="icone" [attr.aria-pressed]="!!i.favori" (click)="changer({ favori: !i.favori })" aria-label="Favori"><app-icone nom="favori" [plein]="!!i.favori" /></button>
+          </div>
+          <p class="phrase">{{ i.phrase }}</p>
+          @if (i.corbeille) {
+            <div class="actions">
+              <button type="button" class="principal" (click)="changer({ corbeille: false })">Restaurer</button>
+              <button type="button" class="danger" (click)="supprimer(i)">{{ sur() ? 'Confirmer la suppression' : 'Supprimer définitivement' }}</button>
+            </div>
+          } @else {
+            <div class="actions">
+              @if (i.origine === 'calcul') {
+                <button type="button" class="principal" (click)="repartir(i)">Repartir de là</button>
+                <button type="button" (click)="cousines(i)">4 cousines</button>
+              }
+              <a class="bouton" [href]="'/api/images/' + i.id + '/fichier?telecharger=true'">Télécharger</a>
+              <button type="button" (click)="changer({ corbeille: true })">Mettre à la corbeille</button>
+            </div>
+          }
+          <dl>
+            @if (i.origine === 'calcul') {
+            <dt>Graine</dt><dd>{{ i.graine }}</dd>
+            <dt>Modèle</dt><dd>{{ a.recette(i.recette)?.nom ?? i.recette }}</dd>
+            <dt>Réglages</dt><dd>{{ reglages() }}</dd>
+            @if (i.contre) { <dt>Refusé</dt><dd>{{ i.contre }}</dd> }
+            } @else { <dt>Origine</dt><dd>Image importée par toi</dd> }
+            <dt>Taille</dt><dd>{{ i.largeur }} × {{ i.hauteur }}</dd>
+            @if (i.origine === 'calcul') { <dt>Calcul</dt><dd>{{ duree(i.calcul_s) }}@if (i.machine) {, {{ i.machine }}}</dd> }
+            <dt>{{ i.origine === 'calcul' ? 'Créée' : 'Ajoutée' }}</dt><dd>{{ date(i.cree_le) }}</dd>
+          </dl>
+          <label for="projet">Projet</label>
+          <select id="projet" [ngModel]="i.projet_id" (ngModelChange)="changer({ projet_id: $event })">
+            <option [ngValue]="null">Aucun</option>
+            @for (p of a.projets(); track p.id) { <option [ngValue]="p.id">{{ p.nom }}</option> }
+          </select>
+          <label for="etiquettes">Étiquettes</label>
+          <input id="etiquettes" [ngModel]="i.etiquettes" [ngModelOptions]="{ updateOn: 'blur' }" (ngModelChange)="changer({ etiquettes: $event })" placeholder="mer, hiver, affiche" maxlength="500">
+
+          @if (i.ascendants?.length || i.descendants?.length) {
+            <h2>Arbre généalogique</h2>
+            <ol class="arbre">
+              @for (x of i.ascendants; track x.id) { <li><a [routerLink]="['/image', x.id]"><img [src]="'/api/images/' + x.id + '/vignette'" [alt]="x.phrase"></a><span>{{ lien(x) }}</span></li> }
+              <li class="ici"><img [src]="'/api/images/' + i.id + '/vignette'" alt=""><span>{{ lien(i) }}, cette image</span></li>
+              @for (x of i.descendants; track x.id) { <li class="enfant"><a [routerLink]="['/image', x.id]"><img [src]="'/api/images/' + x.id + '/vignette'" [alt]="x.phrase"></a><span>{{ lien(x) }}</span></li> }
+            </ol>
+          }
+        </aside>
+      </div>
+    } @else if (absente()) { <div class="vide"><h2>Cette image n’existe plus</h2><p><a routerLink="/galerie">Retour à la galerie</a></p></div> }
+  `,
+})
+export class VueImage {
+  id = input.required<string>();
+  a = inject(Atelier);
+  private b = inject(Brouillon);
+  private routeur = inject(Router);
+  duree = duree;
+  i = signal<Image | null>(null);
+  absente = signal(false);
+  sur = signal(false);
+  reglages = computed(() => { const r = this.i()?.reglages ?? {}; return `${r['etapes']} étapes, cfg ${r['cfg']}, ${r['echantillonneur']}`; });
+
+  constructor() { effect(() => { const id = this.id(); this.a.images(); untracked(() => this.charger(id)); }); }
+
+  async charger(id: string) {
+    if (String(this.i()?.id) !== id) { this.i.set(null); this.sur.set(false); this.absente.set(false); }
+    try { const x = await this.a.api<Image>('images/' + encodeURIComponent(id)); if (this.id() === id) this.i.set(x); }
+    catch { if (this.id() === id && !this.i()) this.absente.set(true); }
+  }
+  date(d: string) { return new Date(d.replace(' ', 'T') + 'Z').toLocaleString('fr-FR', { dateStyle: 'long', timeStyle: 'short' }); }
+  lien(x: Image) { return ({ cousine: 'Cousine', graine: 'Même graine', reprise: 'Reprise' } as Record<string, string>)[x.lien ?? ''] ?? 'Origine'; }
+
+  async changer(v: Record<string, unknown>) {
+    const x = await this.a.tenter(() => this.a.api<Image>('images/' + this.i()!.id, 'PATCH', v));
+    if (!x) return;
+    this.i.update(i => ({ ...i!, ...x }));
+    if ('corbeille' in v) this.a.dire(v['corbeille'] ? 'Mise à la corbeille' : 'Image restaurée');
+    this.a.rafraichirImages(); this.a.rafraichirProjets();
+  }
+  repartir(i: Image) { this.b.reprendre(i); this.routeur.navigateByUrl('/'); }
+  async cousines(i: Image) {
+    await this.a.tenter(() => this.a.api(`images/${i.id}/cousines`, 'POST', { nombre: 4 }), '4 cousines ajoutées à la file');
+    this.a.suivre();
+  }
+  async supprimer(i: Image) {
+    if (!this.sur()) { this.sur.set(true); return; }
+    if (await this.a.tenter(() => this.a.api('images/' + i.id, 'DELETE'), 'Image supprimée')) this.routeur.navigateByUrl('/galerie');
+  }
+}

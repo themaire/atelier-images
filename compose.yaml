@@ -1,0 +1,82 @@
+name: atelier
+
+x-serveur: &serveur
+  image: atelier-serveur
+  build: { context: ., dockerfile: docker/serveur.Dockerfile }
+  restart: unless-stopped
+  environment:
+    ATELIER_MOT_DE_PASSE: ${ATELIER_MOT_DE_PASSE:?Choisis un mot de passe dans .env}
+    ATELIER_COMFY_URL: ${ATELIER_COMFY_URL:-}
+    TZ: ${TZ:-Europe/Paris}
+  volumes:
+    - base:/donnees
+    - images:/images
+
+services:
+  web:
+    image: atelier-web
+    build: { context: ., dockerfile: docker/web.Dockerfile }
+    restart: unless-stopped
+    environment:
+      ATELIER_SITE: ${ATELIER_SITE:-:80}
+    ports:
+      - ${ATELIER_ECOUTE:-127.0.0.1}:${ATELIER_PORT_HTTP:-80}:80
+      - ${ATELIER_ECOUTE:-127.0.0.1}:${ATELIER_PORT_HTTPS:-443}:443
+    volumes: [caddy:/data]
+    networks: [facade]
+    depends_on:
+      api: { condition: service_healthy }
+
+  api:
+    <<: *serveur
+    networks: [facade]
+    healthcheck:
+      test: [CMD, python, -c, "import urllib.request as u; u.urlopen('http://127.0.0.1:8000/api/sante')"]
+      interval: 10s
+      start_period: 15s
+
+  ouvrier:
+    <<: *serveur
+    command: [python, -m, atelier.ouvrier]
+    volumes:
+      - base:/donnees
+      - images:/images
+      - ./secrets:/secrets:ro
+    networks: [facade, calcul]
+    depends_on:
+      api: { condition: service_healthy }
+
+  comfyui:
+    profiles: [carte]
+    image: atelier-comfyui
+    build: { context: ., dockerfile: docker/comfyui.Dockerfile }
+    restart: unless-stopped
+    gpus: all
+    volumes:
+      - ${ATELIER_MODELES:-modeles}:/comfyui/models
+    networks: [calcul]
+
+  # docker compose run --rm modeles zimage
+  modeles:
+    profiles: [outils]
+    image: atelier-comfyui
+    build: { context: ., dockerfile: docker/comfyui.Dockerfile }
+    entrypoint: [python, telecharger.py]
+    volumes:
+      - ${ATELIER_MODELES:-modeles}:/comfyui/models
+    networks: [facade]
+
+networks:
+  facade:
+  calcul:
+    internal: true     # ComfyUI n'a ni port ouvert, ni accès à Internet
+
+volumes:
+  images:
+    name: atelier_images
+    external: true     # « docker compose down -v » ne peut pas l'effacer
+  base:
+    name: atelier_base
+    external: true
+  modeles:
+  caddy:

@@ -1,0 +1,107 @@
+import { Component, inject, linkedSignal, signal } from '@angular/core';
+import { FormsModule } from '@angular/forms';
+import { Atelier, Machine, Reglages } from './atelier';
+
+type Fiche = Omit<Machine, 'id' | 'prise' | 'ordre' | 'etat'> & { id?: number };
+
+@Component({
+  selector: 'app-reglages',
+  imports: [FormsModule],
+  template: `
+    <div class="reglages">
+      <h1>Réglages</h1>
+      <h2>Machines</h2>
+      <p class="aide">En automatique, un travail va à la machine prête qui a la plus grosse carte et le bon modèle.</p>
+      @for (m of a.machines(); track m.id) {
+        <section class="machine">
+          <header><i class="temoin" [class.allume]="m.etat.en_ligne"></i><h3>{{ m.nom }}</h3><span>{{ etat(m) }}</span></header>
+          @if (m.etat.en_ligne) {
+            <p>{{ m.etat.carte }} · ComfyUI {{ m.etat.version }} · {{ m.etat.file_comfy }} en file, tous programmes confondus</p>
+            <div class="memoire"><meter min="0" [max]="m.etat.memoire" [value]="m.etat.memoire! - m.etat.memoire_libre!" aria-label="Mémoire de la carte utilisée"></meter>
+              <small>{{ go(m.etat.memoire! - m.etat.memoire_libre!) }} utilisés sur {{ go(m.etat.memoire!) }}</small></div>
+          }
+          <ul class="modeles">
+            @for (r of a.recettes(); track r.cle) { <li [class.non]="!m.etat.recettes?.includes(r.cle)"><strong>{{ r.nom }}</strong> {{ m.etat.recettes?.includes(r.cle) ? 'présent' : m.etat.recettes ? 'absent' : 'pas encore vérifié' }}</li> }
+          </ul>
+          @if (m.etat.erreur_action) { <p class="alerte" role="alert">{{ m.etat.erreur_action }}</p> }
+          <div class="actions">
+            @if (m.etat.en_ligne) { <button type="button" (click)="ordonner(m, 'arreter')" [disabled]="!!m.ordre">Rendre la carte</button> }
+            @else { <button type="button" class="principal" (click)="ordonner(m, 'demarrer')" [disabled]="!!m.ordre || !m.active">Prendre la carte</button> }
+            <button type="button" (click)="ordonner(m, 'tester')" [disabled]="!!m.ordre">Tester</button>
+            <button type="button" (click)="modifier(m)">Modifier</button>
+          </div>
+        </section>
+      } @empty { <p>Aucune machine. Ajoute celle où ComfyUI est installé.</p> }
+      @if (!fiche()) { <button type="button" (click)="nouvelle()">Ajouter une machine</button> }
+
+      @if (fiche(); as f) {
+        <form class="fiche" (ngSubmit)="enregistrer(f)">
+          <h3>{{ f.id ? 'Modifier ' + f.nom : 'Nouvelle machine' }}</h3>
+          <label for="nom">Nom</label><input id="nom" name="nom" [(ngModel)]="f.nom" required maxlength="120">
+          <label for="type">Accès</label>
+          <select id="type" name="type" [(ngModel)]="f.type"><option value="direct">Direct (cet ordinateur ou un conteneur)</option><option value="ssh">À distance, par SSH</option></select>
+          @if (f.type === 'direct') {
+            <label for="url">Adresse de ComfyUI</label><input id="url" name="url" [(ngModel)]="f.url" placeholder="http://127.0.0.1:8188">
+          } @else {
+            <div class="grille2">
+              <div><label for="hote">Hôte SSH</label><input id="hote" name="hote" [(ngModel)]="f.ssh_hote"></div>
+              <div><label for="util">Utilisateur</label><input id="util" name="util" [(ngModel)]="f.ssh_utilisateur" placeholder="selon la config SSH"></div>
+              <div><label for="port">Port SSH</label><input id="port" name="port" type="number" [(ngModel)]="f.ssh_port" placeholder="22"></div>
+              <div><label for="pd">Port de ComfyUI</label><input id="pd" name="pd" type="number" [(ngModel)]="f.port_distant"></div>
+            </div>
+            <label for="cd">Commande pour prendre la carte</label><input id="cd" name="cd" [(ngModel)]="f.cmd_demarrer">
+            <label for="ca">Commande pour la rendre</label><input id="ca" name="ca" [(ngModel)]="f.cmd_arreter">
+          }
+          <label class="case"><input type="checkbox" name="active" [(ngModel)]="f.active"> Utiliser cette machine</label>
+          <label class="case"><input type="checkbox" name="rendre" [(ngModel)]="f.rendre_auto"> Rendre la carte 3 minutes après la fin de la file, si l’Atelier l’a prise</label>
+          <div class="actions">
+            <button class="principal">Enregistrer</button><button type="button" (click)="fiche.set(null)">Fermer</button>
+            @if (f.id) { <button type="button" class="danger" (click)="oter(f.id)">{{ sur() ? 'Confirmer le retrait' : 'Retirer' }}</button> }
+          </div>
+        </form>
+      }
+
+      @if (r(); as r) {
+        <h2>Préférences</h2>
+        <form class="fiche" (ngSubmit)="garder(r)">
+          <div class="grille2">
+            <div><label for="recette">Modèle au démarrage</label><select id="recette" name="recette" [(ngModel)]="r.recette">@for (x of a.recettes(); track x.cle) { <option [value]="x.cle">{{ x.nom }}</option> }</select></div>
+            <div><label for="format">Format au démarrage</label><select id="format" name="format" [(ngModel)]="r.format"><option value="vertical">Vertical</option><option value="carre">Carré</option><option value="paysage">Paysage</option></select></div>
+            <div><label for="nd">Début de la nuit</label><input id="nd" name="nd" type="time" [(ngModel)]="r.nuit_debut" required></div>
+            <div><label for="nf">Fin de la nuit</label><input id="nf" name="nf" type="time" [(ngModel)]="r.nuit_fin" required></div>
+          </div>
+          <div class="actions"><button class="principal">Enregistrer</button></div>
+        </form>
+      }
+      <p><button type="button" (click)="sortir()">Se déconnecter</button></p>
+    </div>
+  `,
+})
+export class PageReglages {
+  a = inject(Atelier);
+  fiche = signal<Fiche | null>(null);
+  sur = signal(false);
+  r = linkedSignal<Reglages | null>(() => { const r = this.a.reglages(); return r && { ...r }; });
+
+  go(o: number) { return (o / 2 ** 30).toFixed(1).replace('.', ',') + ' Go'; }
+  etat(m: Machine) {
+    if (m.ordre) return { demarrer: 'Mise en route…', arreter: 'Arrêt en cours…', tester: 'Test en cours…' }[m.ordre] ?? '';
+    return !m.active ? 'Désactivée' : m.etat.en_ligne ? 'Prête' : m.etat.message || 'Pas encore vue';
+  }
+  nouvelle() { this.sur.set(false); this.fiche.set({ nom: '', type: 'direct', url: 'http://127.0.0.1:8188', ssh_hote: '', ssh_utilisateur: '', ssh_port: null, port_distant: 8188, cmd_demarrer: '', cmd_arreter: '', active: true, rendre_auto: true }); }
+  modifier(m: Machine) {
+    const { prise, ordre, etat, ...f } = m;
+    this.sur.set(false); this.fiche.set({ ...f, active: !!m.active, rendre_auto: !!m.rendre_auto });
+  }
+  async enregistrer(f: Fiche) {
+    const { id, ...x } = f;
+    if (await this.a.tenter(() => this.a.api('machines' + (id ? '/' + id : ''), id ? 'PUT' : 'POST', x), 'Machine enregistrée')) { this.fiche.set(null); this.a.suivre(); }
+  }
+  async oter(id: number) {
+    if (!this.sur()) { this.sur.set(true); return; }
+    if (await this.a.tenter(() => this.a.api('machines/' + id, 'DELETE'), 'Machine retirée')) { this.fiche.set(null); this.a.suivre(); }
+  }
+  async ordonner(m: Machine, action: string) { await this.a.tenter(() => this.a.api(`machines/${m.id}/ordre`, 'POST', { action })); this.a.suivre(); }
+  async garder(r: Reglages) { const x = await this.a.tenter(() => this.a.api<Reglages>('reglages', 'PUT', r), 'Préférences enregistrées'); if (x) this.a.reglages.set(x); }
+  async sortir() { await this.a.tenter(() => this.a.api('deconnexion', 'POST')); this.a.connecte.set(false); }
+}
