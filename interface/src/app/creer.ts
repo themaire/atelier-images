@@ -3,7 +3,7 @@ import { FormsModule } from '@angular/forms';
 import { RouterLink } from '@angular/router';
 import { Atelier, Format, Phrase, duree } from './atelier';
 import { Brouillon } from './brouillon';
-import { Champ, VIDE, conseils, editer, remplir, valeur, valeurs } from './phrase';
+import { Champ, Champs, Texte, VIDE, conseils, editer, relire, remplir, valeur, valeurs } from './phrase';
 
 @Component({
   selector: 'app-creer',
@@ -20,9 +20,16 @@ import { Champ, VIDE, conseils, editer, remplir, valeur, valeurs } from './phras
           </div>
         }
 
-        <label for="phrase">Ta phrase</label>
-        <textarea id="phrase" name="phrase" rows="5" lang="en" [ngModel]="b.texte().phrase" (ngModelChange)="b.texte.set(editer(b.texte(), $event))"
+        <div class="rangee ligne-phrase">
+          <label for="phrase">Ta phrase</label>
+          @if (a.traduction(); as t) {
+            @if (t.cles[t.service]) { <button type="button" (click)="traduire()" [disabled]="traduit() || !b.texte().phrase.trim()" [title]="'Ta phrase est envoyée à ' + t.noms[t.service]">{{ traduit() ? 'Traduction…' : 'Traduire en anglais' }}</button> }
+            @else { <a class="bouton" routerLink="/reglages" fragment="traduction">Activer la traduction</a> }
+          }
+        </div>
+        <textarea id="phrase" name="phrase" rows="5" lang="en" [readonly]="traduit()" [ngModel]="b.texte().phrase" (ngModelChange)="b.texte.set(editer(b.texte(), $event))"
           (keydown.control.enter)="lancer()" placeholder="A lighthouse on a cliff at dusk, waves below, warm light in the window, wide shot"></textarea>
+        @if (origine(); as o) { <p class="conseil">Traduit par {{ o.service }}. <button type="button" class="lien" (click)="b.texte.set(o.texte); origine.set(null)">Revenir à ma phrase</button></p> }
         @for (c of avis(); track c) { <p class="conseil">{{ c }}</p> }
 
         <details [open]="guide()" (toggle)="guide.set($any($event.target).open)">
@@ -94,7 +101,7 @@ import { Champ, VIDE, conseils, editer, remplir, valeur, valeurs } from './phras
           @if (a.reglages(); as r) { <small>({{ r.nuit_debut }} à {{ r.nuit_fin }})</small> }</label>
 
         <div class="lancer">
-          <button class="principal" [disabled]="!valide() || occupe()">{{ b.nombre() > 1 ? 'Créer ' + b.nombre() + ' images' : 'Créer l’image' }}</button>
+          <button class="principal" [disabled]="!valide() || occupe() || traduit()">{{ b.nombre() > 1 ? 'Créer ' + b.nombre() + ' images' : 'Créer l’image' }}</button>
           <p>{{ info() }}</p>
         </div>
       </form>
@@ -124,6 +131,8 @@ export class Creer {
   editer = editer; remplir = remplir; valeur = valeur;
   guide = signal(false);
   occupe = signal(false);
+  traduit = signal(false);
+  origine = signal<{ texte: Texte; service: string } | null>(null);
   modeleNom = '';
   modeleChamp = 'style';
   champs: { cle: Champ; nom: string; exemple: string }[] = [
@@ -149,7 +158,7 @@ export class Creer {
 
   part(ecoule: number | null, estimation: number | null) { return ecoule && estimation ? Math.min(0.96, ecoule / estimation) : 0; }
   nomChamp(c: string) { return this.champs.find(x => x.cle === c)?.nom ?? 'Phrase entière'; }
-  detacher() { this.b.parent.set(null); this.b.graine.set(null); this.b.taille.set(null); this.b.texte.set(VIDE); }
+  detacher() { this.origine.set(null); this.b.parent.set(null); this.b.graine.set(null); this.b.taille.set(null); this.b.texte.set(VIDE); }
   aGarder() { return this.modeleChamp === 'phrase' ? this.b.texte().phrase.trim() : valeur(this.b.texte(), this.modeleChamp as Champ).trim(); }
 
   utiliser(p: Phrase) {
@@ -163,8 +172,18 @@ export class Creer {
   async oublier(p: Phrase) {
     if (await this.a.tenter(() => this.a.api('phrases/' + p.id, 'DELETE'))) this.a.phrases.update(l => l.filter(x => x.id !== p.id));
   }
+  async traduire() {
+    const texte = this.b.texte();
+    if (this.traduit() || !texte.phrase.trim()) return;
+    this.traduit.set(true);
+    const r = await this.a.tenter(() => this.a.api<{ phrase: string; champs: Champs; service: string }>('traduire', 'POST', { phrase: texte.phrase, champs: valeurs(texte), recette: this.b.recette() }));
+    this.traduit.set(false);
+    if (!r || this.b.texte() !== texte) return;      // un champ guidé a changé entre-temps : on garde sa version
+    this.b.texte.set(relire(r.phrase, r.champs));
+    this.origine.set({ texte, service: r.service });
+  }
   async lancer() {
-    if (!this.valide() || this.occupe()) return;
+    if (!this.valide() || this.occupe() || this.traduit()) return;
     this.occupe.set(true);
     const b = this.b, [largeur, hauteur] = b.dimensions();
     await this.a.tenter(() => this.a.api('travaux', 'POST', {

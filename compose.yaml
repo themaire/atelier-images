@@ -7,6 +7,8 @@ x-serveur: &serveur
   environment:
     ATELIER_MOT_DE_PASSE: ${ATELIER_MOT_DE_PASSE:?Choisis un mot de passe dans .env}
     ATELIER_COMFY_URL: ${ATELIER_COMFY_URL:-}
+    ATELIER_CLE_CLAUDE: ${ATELIER_CLE_CLAUDE:-}
+    ATELIER_CLE_GOOGLE: ${ATELIER_CLE_GOOGLE:-}
     TZ: ${TZ:-Europe/Paris}
   volumes:
     - base:/donnees

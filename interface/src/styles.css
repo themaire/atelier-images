@@ -63,6 +63,7 @@ app-root { display: grid; grid-template-columns: 196px minmax(0, 1fr); min-heigh
 .creer { display: grid; grid-template-columns: minmax(330px, 400px) minmax(0, 1fr); gap: 2rem; align-items: start; }
 .etabli { display: grid; gap: 1rem; } .etabli > label:not(.case) { margin-bottom: -.7rem; }
 .etabli .conseil { padding-left: .7rem; border-left: 1px solid var(--bord); margin-top: -.4rem; }
+.ligne-phrase { margin-bottom: -.6rem; } .ligne-phrase label { flex: 1; margin: 0; }
 details { border-top: 1px solid var(--trait); padding-top: .8rem; } summary { cursor: pointer; font-weight: 550; } details[open] > summary { margin-bottom: .6rem; }
 .champs { display: grid; grid-template-columns: 72px minmax(0, 1fr); gap: .5rem; align-items: center; margin-top: .7rem; } .champs label { margin: 0; font-weight: 400; }
 .modele { display: flex; gap: .6rem; align-items: baseline; padding: .3rem 0; } .modele .discret { margin-left: auto; } details .rangee { margin-top: .7rem; } details .rangee select { flex: 0 0 38%; }

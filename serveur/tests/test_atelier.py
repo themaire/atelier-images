@@ -15,7 +15,7 @@ sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 from fastapi.testclient import TestClient  # noqa: E402
 from PIL import Image  # noqa: E402
 
-from atelier import api, base, machine, ouvrier  # noqa: E402
+from atelier import api, base, machine, ouvrier, traduction  # noqa: E402
 
 D = {"phrase": "a red fox in the snow", "largeur": 1088, "hauteur": 1920}
 
@@ -210,3 +210,66 @@ def test_import_refuse_ce_qui_n_est_pas_une_image(client):
 
 def test_routes_bien_verifiees():
     assert sum(r.path.startswith("/api/") for r in api.app.routes) > 25
+
+
+def test_les_cles_ne_ressortent_jamais(client):
+    assert client.post("/api/traduire", json={"phrase": "un phare"}).status_code == 409
+    r = client.put("/api/traduction", json={"service": "google", "cles": {"google": "cle-secrete"}})
+    assert r.json()["cles"] == {"claude": False, "google": True}
+    assert "cle-secrete" not in r.text + client.get("/api/reglages").text + client.get("/api/traduction").text
+    client.put("/api/traduction", json={"service": "claude"})
+    assert client.get("/api/traduction").json()["cles"]["google"]
+    client.put("/api/traduction", json={"service": "claude", "cles": {"google": ""}})
+    assert not client.get("/api/traduction").json()["cles"]["google"]
+
+
+def test_traduire_par_google(client, monkeypatch):
+    recu = {}
+
+    def post(url, headers, json, timeout):
+        recu.update(url=url, cle=headers["X-Goog-Api-Key"], q=json["q"])
+        return traduction.httpx.Response(200, json={"data": {"translations": [{"translatedText": "Wide shot, a lighthouse"}, {"translatedText": "a lighthouse"}, {"translatedText": "Big plan"}]}})
+    monkeypatch.setattr(traduction.httpx, "post", post)
+    client.put("/api/traduction", json={"service": "google", "cles": {"google": "k"}})
+    r = client.post("/api/traduire", json={"phrase": "Plan large, un phare", "champs": {"sujet": "un phare", "cadre": "Plan large"}}).json()
+    assert r == {"phrase": "Wide shot, a lighthouse", "champs": {"sujet": "a lighthouse"}, "service": "Google Traduction"}
+    assert "k" == recu["cle"] and "key=" not in recu["url"] and recu["q"][0] == "Plan large, un phare"
+    client.put("/api/traduction", json={"service": "claude", "cles": {"google": ""}})
+
+
+def faux_claude(monkeypatch, statut, corps):
+    """Répond à la place de l'API, sous le vrai SDK : la forme de la demande est donc vérifiée."""
+    import httpx2
+    vu = {}
+
+    def repondre(req):
+        vu.update(corps=json.loads(req.content), beta=req.headers.get("anthropic-beta", ""))
+        return httpx2.Response(statut, json=corps)
+    vrai = traduction.anthropic.Anthropic
+    monkeypatch.setattr(traduction.anthropic, "Anthropic", lambda **k: vrai(**{**k, "max_retries": 0}, http_client=httpx2.Client(transport=httpx2.MockTransport(repondre))))
+    return vu
+
+
+def message(texte, arret="end_turn"):
+    return {"id": "m", "type": "message", "role": "assistant", "model": "claude-opus-5-6", "content": [{"type": "text", "text": texte}],
+            "stop_reason": arret, "stop_sequence": None, "usage": {"input_tokens": 1, "output_tokens": 1}}
+
+
+def test_traduire_par_claude(monkeypatch):
+    vide = dict.fromkeys(("cadre", "sujet", "action", "decor", "lumiere", "style"), "")
+    vu = faux_claude(monkeypatch, 200, message(json.dumps({"phrase": "a backlit fox", "champs": {**vide, "sujet": "fox", "decor": "absent"}})))
+    r = traduction.traduire("claude", "k", "un renard à contre-jour", {"sujet": "un renard", "style": " "}, "sdxl")
+    assert r == {"phrase": "a backlit fox", "champs": {"sujet": "fox"}, "service": "Claude"}
+    c = vu["corps"]
+    assert c["output_config"]["effort"] == "low" and c["output_config"]["format"]["type"] == "json_schema" and c["fallbacks"] == "default"
+    assert "keywords" in c["system"] and json.loads(c["messages"][0]["content"])["champs"] == {"sujet": "un renard"}
+
+
+@pytest.mark.parametrize("statut,corps,attendu", [
+    (401, {"type": "error", "error": {"type": "authentication_error", "message": "x"}}, "clé Claude est refusée"),
+    (200, message("", "refusal"), "pas voulu"),
+    (200, message('{"phrase": "a', "max_tokens"), "incomplète"),
+])
+def test_claude_en_panne_reste_clair(monkeypatch, statut, corps, attendu):
+    faux_claude(monkeypatch, statut, corps)
+    with pytest.raises(traduction.Indisponible, match=attendu): traduction.traduire("claude", "k", "x", {}, "zimage")

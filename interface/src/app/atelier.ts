@@ -11,6 +11,8 @@ export interface Image { id: number; origine: 'calcul' | 'import'; largeur: numb
 export interface Projet { id: number; nom: string; images: number; apercu: number[]; }
 export interface Phrase { id: number; nom: string; champ: string; texte: string; }
 export interface Reglages { nuit_debut: string; nuit_fin: string; recette: string; format: Format; }
+export type Service = 'claude' | 'google';
+export interface Traduction { service: Service; cles: Record<Service, boolean>; noms: Record<Service, string>; }
 interface File { actifs: Travail[]; recents: Travail[]; durees: Record<string, number>; }
 
 @Injectable({ providedIn: 'root' })
@@ -21,6 +23,7 @@ export class Atelier {
   readonly projets = signal<Projet[]>([]);
   readonly phrases = signal<Phrase[]>([]);
   readonly reglages = signal<Reglages | null>(null);
+  readonly traduction = signal<Traduction | null>(null);
   readonly file = signal<File>({ actifs: [], recents: [], durees: {} });
   readonly images = signal<Image[]>([]);          // les dernières, pour la page Créer
   readonly message = signal<{ texte: string; erreur: boolean } | null>(null);
@@ -65,8 +68,8 @@ export class Atelier {
 
   async charger() {
     await this.tenter(async () => {
-      const [r, g, p, f] = await Promise.all([this.api<Recette[]>('recettes'), this.api<Reglages>('reglages'), this.api<Projet[]>('projets'), this.api<Phrase[]>('phrases')]);
-      this.recettes.set(r); this.reglages.set(g); this.projets.set(p); this.phrases.set(f);
+      const [r, g, p, f, t] = await Promise.all([this.api<Recette[]>('recettes'), this.api<Reglages>('reglages'), this.api<Projet[]>('projets'), this.api<Phrase[]>('phrases'), this.api<Traduction>('traduction')]);
+      this.recettes.set(r); this.reglages.set(g); this.projets.set(p); this.phrases.set(f); this.traduction.set(t);
     });
     await this.rafraichirImages();
     this.suivre();

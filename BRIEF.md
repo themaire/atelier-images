@@ -13,6 +13,7 @@ Tout ce qui suit est une **proposition** de Claude, à discuter.
 ## Le cœur : l'image
 **Créer**
 - Phrase libre, ou phrase guidée par champs : cadre, sujet, action, décor, lumière, style. Les deux restent synchronisées.
+- Bouton « Traduire en anglais » : service en ligne adapté à la génération d'images (demande de Nicolas, 23/12/2026).
 - Formats (vertical, carré, paysage), graine, nombre d'images, choix du modèle.
 - Bibliothèque de styles et de phrases réutilisables, créés par l'utilisateur.
 

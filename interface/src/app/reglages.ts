@@ -1,6 +1,6 @@
 import { Component, inject, linkedSignal, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
-import { Atelier, Machine, Reglages } from './atelier';
+import { Atelier, Machine, Reglages, Service, Traduction } from './atelier';
 
 type Fiche = Omit<Machine, 'id' | 'prise' | 'ordre' | 'etat'> & { id?: number };
 
@@ -73,6 +73,22 @@ type Fiche = Omit<Machine, 'id' | 'prise' | 'ordre' | 'etat'> & { id?: number };
           <div class="actions"><button class="principal">Enregistrer</button></div>
         </form>
       }
+      @if (a.traduction(); as t) {
+        <h2 id="traduction">Traduction</h2>
+        <form class="fiche" (ngSubmit)="garderTraduction()">
+          <p class="aide">Le bouton « Traduire en anglais » envoie ta phrase au service choisi. Tes images ne sont jamais envoyées.</p>
+          <label for="service">Traducteur</label>
+          <select id="service" name="service" [ngModel]="service()" (ngModelChange)="service.set($event)">
+            <option value="claude">Claude, adapté aux modèles d’image (conseillé)</option>
+            <option value="google">Google Traduction, mot à mot</option>
+          </select>
+          <label for="cle">Clé d’accès {{ t.noms[service()] }}</label>
+          <input id="cle" name="cle" type="password" autocomplete="off" [(ngModel)]="cle" maxlength="500" [placeholder]="t.cles[service()] ? 'Clé enregistrée. Écris ici pour la remplacer.' : 'Colle ta clé ici'">
+          <small>{{ service() === 'claude' ? 'À créer sur platform.claude.com. L’usage est facturé à la demande.' : 'À créer dans Google Cloud, avec l’API Cloud Translation activée.' }} Elle est gardée sur la machine de l’Atelier et n’est plus jamais affichée.</small>
+          <div class="actions"><button class="principal">Enregistrer</button>
+            @if (t.cles[service()]) { <button type="button" class="danger" (click)="garderTraduction('')">Effacer la clé</button> }</div>
+        </form>
+      }
       <p><button type="button" (click)="sortir()">Se déconnecter</button></p>
     </div>
   `,
@@ -82,6 +98,9 @@ export class PageReglages {
   fiche = signal<Fiche | null>(null);
   sur = signal(false);
   r = linkedSignal<Reglages | null>(() => { const r = this.a.reglages(); return r && { ...r }; });
+
+  service = linkedSignal<Service>(() => this.a.traduction()?.service ?? 'claude');
+  cle = '';
 
   go(o: number) { return (o / 2 ** 30).toFixed(1).replace('.', ',') + ' Go'; }
   etat(m: Machine) {
@@ -103,5 +122,10 @@ export class PageReglages {
   }
   async ordonner(m: Machine, action: string) { await this.a.tenter(() => this.a.api(`machines/${m.id}/ordre`, 'POST', { action })); this.a.suivre(); }
   async garder(r: Reglages) { const x = await this.a.tenter(() => this.a.api<Reglages>('reglages', 'PUT', r), 'Préférences enregistrées'); if (x) this.a.reglages.set(x); }
+  async garderTraduction(cle = this.cle.trim() || undefined) {
+    const cles = cle === undefined ? {} : { [this.service()]: cle };
+    const t = await this.a.tenter(() => this.a.api<Traduction>('traduction', 'PUT', { service: this.service(), cles }), cle === '' ? 'Clé effacée' : 'Traduction enregistrée');
+    if (t) { this.cle = ''; this.a.traduction.set(t); }
+  }
   async sortir() { await this.a.tenter(() => this.a.api('deconnexion', 'POST')); this.a.connecte.set(false); }
 }
