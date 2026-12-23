@@ -337,7 +337,7 @@ def faux_ollama(monkeypatch, charges=(), reponse=None):
     def request(methode, url, timeout, json=None):
         vus.append((methode, url, json))
         noms = lambda l: {"models": [{"name": n, "model": n} for n in l]}
-        corps = noms(["petit", "grand"]) if url.endswith("/api/tags") else noms(charges) if url.endswith("/api/ps") else {"message": {"content": reponse}}
+        corps = noms(["petit", "grand"]) if url.endswith("/api/tags") else {"models": [{"name": n, "model": n, "context_length": 65536, "size_vram": v, "expires_at": f} for n, v, f in charges]} if url.endswith("/api/ps") else {"message": {"content": reponse}}
         return traduction.httpx.Response(200, json=corps)
     monkeypatch.setattr(traduction.httpx, "request", request)
     return vus
@@ -358,9 +358,9 @@ def test_traduire_par_ollama(client, monkeypatch):
     assert r == {"phrase": "a backlit fox", "champs": {"sujet": "fox"}, "service": "Ollama"}
     methode, url, corps = vus[-1]
     assert url == "http://h:11434/api/chat" and corps["options"]["num_gpu"] == 0 and corps["format"]["type"] == "object"
-    vus = faux_ollama(monkeypatch, charges=["petit"], reponse=rep)          # déjà chargé par quelqu'un : on n'y touche pas
+    vus = faux_ollama(monkeypatch, charges=[("petit", 0, "2319-04-04T22:06:47+02:00")], reponse=rep)          # déjà chargé par quelqu'un : on n'y touche pas
     client.post("/api/traduire", json={"phrase": "un renard"})
-    assert "options" not in vus[-1][2] and "keep_alive" not in vus[-1][2]
+    assert vus[-1][2]["options"] == {"num_ctx": 65536} and "keep_alive" not in vus[-1][2]
     faux_ollama(monkeypatch, reponse='{"phrase": "a')
     assert "incomplète" in client.post("/api/traduire", json={"phrase": "x"}).json()["detail"]
     assert client.put("/api/traduction", json={"service": "ollama", "ollama": {**o, "url": "file:///etc"}}).status_code == 422
@@ -380,6 +380,28 @@ def test_enrichir(client, monkeypatch):
     r = client.post("/api/traduire", json={"phrase": "un chat", "enrichir": True})
     assert r.status_code == 424 and "ne sait pas enrichir" in r.json()["detail"]
     client.put("/api/traduction", json={"service": "claude", "cles": {"google": ""}})
+
+
+@pytest.mark.parametrize("vram,fin,decharge", [(0, "proche", True), (0, "2319-04-04T22:06:47+02:00", False), (9, "proche", False)])
+def test_liberer_seulement_ce_que_l_atelier_a_charge(monkeypatch, vram, fin, decharge):
+    fin = traduction.date.today().isoformat() + "T23:00:00+01:00" if fin == "proche" else fin
+    vus = faux_ollama(monkeypatch, charges=[("petit", vram, fin)])
+    r = {"_traducteur": "ollama", "_ollama_url": "http://h:11434", "_ollama_modele": "petit"}
+    traduction.liberer(r)
+    assert [v[2] for v in vus if v[0] == "POST"] == ([{"model": "petit", "keep_alive": 0}] if decharge else [])
+    vus.clear(); traduction.liberer({**r, "_traducteur": "claude"})
+    assert not vus
+
+
+def test_rendre_la_carte_libere_gemma_d_abord(poste, monkeypatch):
+    c, f, fil = poste
+    ordre = []
+    monkeypatch.setattr(fil, "vivante", lambda: False)
+    monkeypatch.setattr(fil.c, "commande", lambda t: ordre.append(t))
+    def liberer(r): ordre.append("liberer"); raise traduction.Indisponible("éteint")
+    monkeypatch.setattr(ouvrier.traduction, "liberer", liberer)
+    fil.arreter({"type": "ssh", "cmd_arreter": "arreter.sh"})
+    assert ordre == ["liberer", "arreter.sh"]
 
 
 def test_ollama_absent_reste_clair():

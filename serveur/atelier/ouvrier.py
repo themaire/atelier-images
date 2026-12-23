@@ -12,6 +12,7 @@ from urllib.parse import urlparse
 
 from PIL import Image
 
+from . import traduction
 from .base import IMAGES, ajouter, carte, modifier, ouvrir, preparer, reglages, vignette
 from .machine import Eteint, Injoignable, Machine, Refus
 from .recettes import CONTRE_SDXL, RECETTES
@@ -191,6 +192,12 @@ class Fil(threading.Thread):
         if m["type"] == "ssh":
             if not m["cmd_arreter"]:
                 raise Refus("Aucune commande d'arrêt n'est réglée pour cette machine")
+            try:
+                with ouvrir() as b:
+                    r = reglages(b)
+                traduction.liberer(r)
+            except traduction.Indisponible:
+                pass                # la carte doit être rendue même si Ollama ne répond pas
             self.c.commande(m["cmd_arreter"])
         elif pid := self.pid_local(m):
             subprocess.run(["taskkill", "/PID", str(pid), "/T", "/F"], capture_output=True)

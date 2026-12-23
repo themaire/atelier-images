@@ -1,6 +1,7 @@
 """Traduit une phrase en anglais, par Claude ou un modèle Ollama (adaptés aux modèles d'image) ou par Google Traduction (mot à mot)."""
 import json
 import os
+from datetime import date
 
 import anthropic
 import httpx
@@ -134,11 +135,30 @@ def modeles_ollama(url):
     return sorted(m["name"] for m in appel_ollama("GET", url, "/api/tags", 10).get("models") or [])
 
 
+def charge(url, modele):
+    return next((m for m in appel_ollama("GET", url, "/api/ps", 10).get("models") or [] if modele in (m.get("name"), m.get("model"))), None)
+
+
+def liberer(reglages):
+    """Décharge le modèle que l'Atelier a mis sur le processeur : sinon il y resterait, lent, une fois la carte rendue.
+
+    Un modèle gardé sans limite de durée a été voulu ainsi par quelqu'un d'autre : on n'y touche pas."""
+    o = acces("ollama", reglages)
+    if not o or reglages.get("_traducteur") != "ollama":
+        return
+    m = charge(o["url"], o["modele"])
+    if m and not m.get("size_vram") and int((m.get("expires_at") or "9999")[:4]) <= date.today().year + 1:
+        appel_ollama("POST", o["url"], "/api/generate", 30, json={"model": o["modele"], "keep_alive": 0})
+
+
 def par_ollama(acces, phrase, champs, recette, enrichir=False):
     url, modele = acces["url"], acces["modele"]
-    # Un modèle déjà chargé sert tel quel : changer ses options le rechargerait, au détriment de ceux qui l'utilisent.
-    charge = any(modele in (m.get("name"), m.get("model")) for m in appel_ollama("GET", url, "/api/ps", 10).get("models") or [])
-    k = {} if charge else {"keep_alive": "15m" if acces["sans_carte"] else "3m", "options": {"num_ctx": 4096, **({"num_gpu": 0} if acces["sans_carte"] else {})}}
+    # Un modèle déjà chargé sert tel quel, avec sa propre taille de contexte : toute autre valeur le ferait recharger, parfois sur la carte.
+    m = charge(url, modele)
+    if m:
+        k = {"options": {"num_ctx": m["context_length"]}} if m.get("context_length") else {}
+    else:
+        k = {"keep_alive": "15m" if acces["sans_carte"] else "3m", "options": {"num_ctx": 4096, **({"num_gpu": 0} if acces["sans_carte"] else {})}}
     d = appel_ollama("POST", url, "/api/chat", 300, json={
         "model": modele, "stream": False, "think": False, "format": Traduction.model_json_schema(), **k,
         "messages": [{"role": "system", "content": CONSIGNES[enrichir].format(style=STYLES[recette])},

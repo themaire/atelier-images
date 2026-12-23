@@ -4,6 +4,12 @@ Le plus récent en haut. Chaque entrée dit ce qui change pour l'utilisateur et 
 
 ## 23/12/2026
 
+### Traduire pendant que la carte fait des images
+- Correction : la deuxième traduction pouvait recharger le modèle sur la carte occupée. Il reste maintenant sur le processeur.
+- Correction : une fois la carte rendue, Gemma pouvait rester sur le processeur. L'Atelier l'en retire d'abord, puis il est rechargé sur la carte.
+- Mesuré avec Gemma 26b sur le processeur du serveur : 28 s la première fois, chargement compris.
+- À vérifier : la suite complète (images, traduction, retour de la carte) en conditions réelles.
+
 ### Bouton « Enrichir »
 - À côté de « Traduire en anglais » : traduit et complète une phrase courte (cadre, décor, lumière, style), sans changer ce qui est écrit. Les ajouts se voient dans la phrase guidée et s'annulent d'un clic. Avec Claude ou Ollama.
 - Mesuré : 4 à 5 s avec Gemma 26b chargé sur la carte du serveur, environ 3 minutes avec Gemma 12b sur un Raspberry Pi. La limite d'attente d'Ollama passe de 3 à 5 minutes.

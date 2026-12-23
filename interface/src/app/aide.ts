@@ -33,7 +33,7 @@ import { RouterLink } from '@angular/router';
       <p>Choisis d’abord ton traducteur dans <a routerLink="/reglages" fragment="traduction">Réglages</a> :</p>
       <dl>
         <dt>Claude</dt><dd>Adapté aux modèles d’image. Il demande une clé payante à l’usage.</dd>
-        <dt>Ollama</dt><dd>Un modèle installé sur ta propre machine, comme Gemma. Sans clé, un peu plus lent. Donne son adresse, clique sur « Voir les modèles » et choisis-en un.</dd>
+        <dt>Ollama</dt><dd>Un modèle installé sur ta propre machine, comme Gemma. Sans clé. Rapide si le modèle est déjà sur la carte graphique, 15 à 30 secondes pendant que la carte fait des images. Donne son adresse, clique sur « Voir les modèles » et choisis-en un.</dd>
         <dt>Google</dt><dd>Mot à mot. Il demande une clé.</dd>
       </dl>
       <p>Seule ta phrase est envoyée, et seulement quand tu cliques. Relis la traduction avant de créer : un petit modèle peut se tromper.</p>
