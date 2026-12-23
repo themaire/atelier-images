@@ -84,6 +84,7 @@ import { RouterLink } from '@angular/router';
       </dl>
       <p><strong>Prendre la carte</strong> lance ComfyUI. Sur le serveur, Gemma est déchargé pour faire de la place.</p>
       <p><strong>Rendre la carte</strong> arrête ComfyUI et recharge Gemma sur le serveur. Si des calculs sont en cours, les tiens ou ceux d’un autre programme, la carte est rendue une fois qu’ils sont tous finis. « Finalement, la garder » annule.</p>
+      <p>Si un autre programme, comme un chatbot, a besoin d’Ollama pendant tes images, il n’attend pas : son modèle va sur le processeur et répond lentement. Une fois la carte rendue, l’Atelier remet dessus les modèles qui y étaient, après la réponse en cours. Il essaie pendant 15 minutes et te le dit s’il n’y arrive pas.</p>
       <p>La carte de ce PC se rallume toute seule dès qu’un travail l’attend : compte un départ un peu plus long. Celle du serveur attend ton clic, car Gemma s’en sert.</p>
       <p>Une carte prise par l’Atelier est rendue toute seule 3 minutes après la fin de la file. Ce réglage se change avec « Modifier ».</p>
 

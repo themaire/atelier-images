@@ -393,6 +393,32 @@ def test_liberer_seulement_ce_que_l_atelier_a_charge(monkeypatch, vram, fin, dec
     assert not vus
 
 
+def test_le_modele_du_chatbot_revient_sur_la_carte(poste, monkeypatch):
+    c, f, fil = poste
+    with base.ouvrir() as b: base.modifier(b, "machines", fil.id, {"type": "ssh", "ssh_hote": "x"})
+
+    def lire():
+        with base.ouvrir() as b: return b.execute("SELECT * FROM machines WHERE id=?", (fil.id,)).fetchone()
+    charges, demandes = {"g:26b": 96, "p:3b": 0}, []
+
+    def ollama(chemin, corps=None, secondes=10):
+        if chemin == "/api/ps": return {"models": [{"name": n, "size": 100, "size_vram": v} for n, v in charges.items()]}
+        demandes.append(corps)
+        charges.pop(corps["model"]) if corps.get("keep_alive") == 0 else charges.update({corps["model"]: 96})
+        return {}
+    monkeypatch.setattr(fil.c, "ollama", ollama)
+    fil.retenir(lire()); fil.ramener_modeles(lire())
+    assert not demandes                                 # carte prise : on ne touche à rien
+    charges["g:26b"] = 20                               # rechargé par le chatbot pendant les images
+    fil.noter(remettre_avant=machine.time.time() + 900)
+    for _ in range(4): fil.ramener_modeles(lire())
+    assert demandes == [{"model": "g:26b", "keep_alive": 0}, {"model": "g:26b"}] and charges == {"g:26b": 96, "p:3b": 0}
+    e = json.loads(lire()["etat"])
+    assert e["sur_carte"] is None and e["remettre_avant"] is None
+    charges.clear(); fil.noter(sur_carte={"g:26b": 0.96}, remettre_avant=1); fil.ramener_modeles(lire())
+    assert "g:26b" in json.loads(lire()["etat"])["erreur_action"]           # trop tard : on le dit, sans insister
+
+
 def test_rendre_la_carte_libere_gemma_d_abord(poste, monkeypatch):
     c, f, fil = poste
     ordre = []

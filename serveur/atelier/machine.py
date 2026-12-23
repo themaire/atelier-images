@@ -1,8 +1,10 @@
 """Dialogue avec un ComfyUI, en direct ou à travers un tunnel SSH."""
 from collections import deque
 import threading
+import json
 import os
 import re
+import shlex
 import socket
 import subprocess
 import time
@@ -160,3 +162,12 @@ class Machine:
             raise Injoignable("La commande distante n'a pas répondu en 5 minutes") from e
         if r.returncode:
             raise Injoignable(((r.stdout + r.stderr).strip() or "La commande distante a échoué")[-500:])
+        return r.stdout
+
+    def ollama(self, chemin, corps=None, secondes=10):
+        """Interroge l'Ollama de cette machine, celui qui partage sa carte. Il peut différer de celui qui traduit."""
+        a = ["curl", "-sf", "-m", str(secondes), f"http://127.0.0.1:11434{chemin}"] + (["-d", json.dumps(corps)] if corps else [])
+        try:
+            return json.loads(self.commande(shlex.join(a)))
+        except ValueError as e:
+            raise Injoignable("Ollama a donné une réponse illisible") from e

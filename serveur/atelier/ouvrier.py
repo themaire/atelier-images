@@ -40,6 +40,7 @@ class Fil(threading.Thread):
         self.en_ligne = False
         self.eteint = False         # ComfyUI n'y tourne pas (et non : machine injoignable)
         self.prochain_reveil = 0
+        self.prochaine_remise = 0
 
     def run(self):
         self.noter(action="", erreur_action="")       # messages d'un lancement précédent
@@ -72,6 +73,8 @@ class Fil(threading.Thread):
             self.prochain_reveil = time.time() + 600      # un démarrage raté n'est pas retenté en boucle
             self.obeir({**dict(m), "ordre": "demarrer"})
             self.regarder()
+        if self.eteint and m["type"] == "ssh" and time.time() >= self.prochaine_remise:
+            self.ramener_modeles(m)
         if self.en_ligne:
             try:
                 self.annuler()
@@ -167,6 +170,7 @@ class Fil(threading.Thread):
         if m["type"] == "ssh":
             if not m["cmd_demarrer"]:
                 raise Refus("Aucune commande de démarrage n'est réglée pour cette machine")
+            self.retenir(m)
             self.c.commande(m["cmd_demarrer"])
             self.marquer(prise=1)       # lancée par nous, même si elle tarde à répondre
         else:
@@ -199,12 +203,47 @@ class Fil(threading.Thread):
             except traduction.Indisponible:
                 pass                # la carte doit être rendue même si Ollama ne répond pas
             self.c.commande(m["cmd_arreter"])
+            self.noter(remettre_avant=time.time() + 900)
+            self.prochaine_remise = 0
         elif pid := self.pid_local(m):
             subprocess.run(["taskkill", "/PID", str(pid), "/T", "/F"], capture_output=True)
         else:
             self.marquer(prise=0, a_rendre=0)
             raise Refus("ComfyUI n'a pas été lancé par l'Atelier : ferme sa fenêtre à la main")
         self.marquer(prise=0, a_rendre=0)
+
+    # Prendre la carte décharge les modèles d'Ollama. Si un autre programme en demande un entre-temps, il va sur le
+    # processeur et y reste. On retient donc qui était sur la carte, pour l'y remettre une fois la carte rendue.
+    def retenir(self, m):
+        try:
+            sur_carte = {x["name"]: round(x["size_vram"] / x["size"], 2) for x in self.c.ollama("/api/ps").get("models") or [] if x.get("size_vram")}
+        except Injoignable:
+            sur_carte = {}          # pas d'Ollama sur cette machine
+        avant = json.loads(m["etat"])
+        self.noter(sur_carte={**(avant.get("sur_carte") or {} if avant.get("remettre_avant") else {}), **sur_carte}, remettre_avant=None)
+
+    def ramener_modeles(self, m):
+        """Un pas à la fois : Ollama laisse finir la réponse en cours avant de décharger, on repasse donc plus tard."""
+        e = json.loads(m["etat"])
+        voulus, avant = e.get("sur_carte") or {}, e.get("remettre_avant")
+        if not avant:
+            return
+        self.prochaine_remise = time.time() + 15
+        try:
+            la = {x["name"]: x.get("size_vram", 0) / x["size"] for x in self.c.ollama("/api/ps").get("models") or []} if voulus else {}
+            restants = {n: part for n, part in voulus.items() if la.get(n, 0) < part - 0.1}
+            if restants and time.time() < avant:
+                for n in restants:
+                    if n in la:
+                        self.c.ollama("/api/generate", {"model": n, "keep_alive": 0}, 30)
+                    else:
+                        self.c.ollama("/api/generate", {"model": n}, 180)
+                return
+        except Injoignable:
+            if time.time() < avant:
+                return
+            restants = voulus
+        self.noter(sur_carte=None, remettre_avant=None, **({"erreur_action": "Pas revenu sur la carte : " + ", ".join(restants)} if restants else {}))
 
     def pid_local(self, m):
         """Le ComfyUI lancé par nous, même avant un redémarrage de l'Atelier. Un numéro peut être réutilisé : on vérifie la commande."""

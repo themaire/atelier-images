@@ -4,6 +4,9 @@ Le plus récent en haut. Chaque entrée dit ce qui change pour l'utilisateur et 
 
 ## 23/12/2026
 
+### Le chatbot retrouve sa vitesse
+- En prenant la carte d'un serveur, l'Atelier retient quels modèles Ollama y étaient. Une fois la carte rendue, il vérifie qu'ils y sont revenus, et les y remet si un chatbot les a rechargés sur le processeur entre-temps.
+
 ### Traduire pendant que la carte fait des images
 - Correction : la deuxième traduction pouvait recharger le modèle sur la carte occupée. Il reste maintenant sur le processeur.
 - Correction : une fois la carte rendue, Gemma pouvait rester sur le processeur. L'Atelier l'en retire d'abord, puis il est rechargé sur la carte.
