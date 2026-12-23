@@ -31,6 +31,7 @@ import { Icone } from './icone';
                 <button type="button" class="principal" (click)="repartir(i)">Repartir de là</button>
                 <button type="button" (click)="cousines(i)">4 cousines</button>
               }
+              <button type="button" (click)="prendre(i)" title="La prochaine création suivra cette image et ta phrase">Prendre en exemple</button>
               <a class="bouton" [href]="i.src.fichier + '&telecharger=true'">Télécharger</a>
               <button type="button" (click)="changer({ corbeille: true })">Mettre à la corbeille</button>
             </div>
@@ -46,6 +47,14 @@ import { Icone } from './icone';
             @if (i.origine === 'calcul') { <dt>Calcul</dt><dd>{{ duree(i.calcul_s) }}@if (i.machine) {, {{ i.machine }}}</dd> }
             <dt>{{ i.origine === 'calcul' ? 'Créée' : 'Ajoutée' }}</dt><dd>{{ date(i.cree_le) }}</dd>
           </dl>
+          @if (i.sources?.length) {
+            <h2>Images d’exemple suivies</h2>
+            <div class="vignettes">
+              @for (s of i.sources; track $index) {
+                <figure>@if (s) { <a [routerLink]="['/image', s.id]"><img [src]="s.src.vignette" [alt]="s.phrase"></a> } @else { <span class="manque">Supprimée</span> }<figcaption>Image {{ $index + 1 }}</figcaption></figure>
+              }
+            </div>
+          }
           <label for="projet">Projet</label>
           <select id="projet" [ngModel]="i.projet_id" (ngModelChange)="changer({ projet_id: $event })">
             <option [ngValue]="null">Aucun</option>
@@ -94,6 +103,10 @@ export class VueImage {
     this.i.update(i => ({ ...i!, ...x }));
     if ('corbeille' in v) this.a.dire(v['corbeille'] ? 'Mise à la corbeille' : 'Image restaurée');
     this.a.rafraichirImages(); this.a.rafraichirProjets();
+  }
+  prendre(i: Image) {
+    if (!this.b.exemples().some(x => x.id === i.id)) this.b.basculer(i);
+    this.routeur.navigateByUrl('/');
   }
   repartir(i: Image) { this.b.reprendre(i); this.routeur.navigateByUrl('/'); }
   async cousines(i: Image) {

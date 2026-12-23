@@ -10,6 +10,7 @@ Application web pour créer des images avec l'IA, sur ses propres machines. On d
 
 - **Décrire une image** librement ou champ par champ : cadre, sujet, action, décor, lumière, style.
 - **Écrire en français** : la phrase est traduite en anglais, ou enrichie si elle est courte. Avec Ollama, elle ne quitte pas ses propres machines. Claude et Google sont aussi proposés, avec une clé.
+- **Guider avec des images** : une à trois images d'exemple et une phrase, comme « la pièce de l'image 1 avec la lumière de l'image 2 ».
 - **Explorer** : quatre « cousines » d'une image, reprise avec la même graine, arbre généalogique.
 - **Ranger** : projets, images d'exemple personnelles, favoris, étiquettes, recherche, export en zip.
 - **Partager la carte graphique** : l'Atelier reconnaît ses calculs, laisse passer ceux des autres programmes, prend et rend la carte, et y remet les modèles Ollama ensuite.
@@ -33,6 +34,8 @@ navigateur ── interface (Angular) ── API (FastAPI) ── base SQLite �
 |---|---|---|
 | Z-Image Turbo | suit bien les phrases | grosse carte (16 Go) |
 | SDXL (DreamShaper) | essais simples, avec des mots-clés | petite carte (4 Go) |
+| Flux 2 Klein | suit des images d'exemple, garde bien les lieux | grosse carte (16 Go) |
+| Qwen Image Edit | suit des images d'exemple, garde bien les objets | grosse carte (16 Go) et 30 Go de mémoire |
 
 ## Sur ce PC, sans Docker
 

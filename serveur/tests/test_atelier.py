@@ -512,3 +512,100 @@ def test_traduire_par_claude(monkeypatch):
 def test_claude_en_panne_reste_clair(monkeypatch, statut, corps, attendu):
     faux_claude(monkeypatch, statut, corps)
     with pytest.raises(traduction.Indisponible, match=attendu): traduction.traduire("claude", "k", "x", {}, "zimage")
+
+
+# ---------------------------------------------------------------- images d'exemple
+def exemple(client, couleur="green", exif=False):
+    f, im = io.BytesIO(), Image.new("RGB", (300, 200), couleur)
+    e = Image.Exif()
+    if exif:
+        e[0x010F] = "MonAppareil"
+    im.save(f, "JPEG", exif=e)
+    r = client.post("/api/images", content=f.getvalue(), headers={"X-Nom": "photo.jpg"})
+    assert r.status_code == 200 and r.json()["projet_id"] is None
+    return r.json()["id"]
+
+
+GUIDE = {"phrase": "the place of image 1 with the light of image 2", "recette": "klein", "largeur": 928, "hauteur": 1664}
+
+
+def test_exemples_reserves_aux_bons_modeles(client):
+    e = exemple(client)
+    assert client.post("/api/travaux", json={**D, "exemples": [e]}).status_code == 409
+    assert client.post("/api/travaux", json=GUIDE).status_code == 409
+    assert client.post("/api/travaux", json={**GUIDE, "exemples": [e, 9999]}).status_code == 409
+    assert client.post("/api/travaux", json={**GUIDE, "exemples": [e] * 4}).status_code == 422
+    assert client.post("/api/travaux", json={**GUIDE, "exemples": [e]}).status_code == 200
+
+
+@pytest.mark.parametrize("recette", ["klein", "qwen"])
+def test_exemples_envoyes_dans_l_ordre_et_sans_donnees_cachees(client, recette, monkeypatch):
+    a, b_ = exemple(client, "green", exif=True), exemple(client, "blue")
+    i = client.post("/api/travaux", json={**GUIDE, "recette": recette, "exemples": [b_, a]}).json()["ids"][0]
+    recus, graphes = [], []
+
+    class Comfy:
+        def televerser(self, contenu): recus.append(contenu); return f"n{len(recus)}.png [temp]"
+        def deposer(self, g): graphes.append(g); return "p1"
+    fil = ouvrier.Fil.__new__(ouvrier.Fil)
+    fil.c = Comfy()
+    with base.ouvrir() as b:
+        t = b.execute("SELECT * FROM travaux WHERE id=?", (i,)).fetchone()
+    restants = [t]
+    monkeypatch.setattr(fil, "reserver", lambda: restants.pop() if restants else None, raising=False)
+    fil.envoyer()
+    assert [Image.open(io.BytesIO(x)).getpixel((5, 5))[2] > 200 for x in recus] == [True, False]
+    assert all(b"MonAppareil" not in x for x in recus)
+    g = graphes[0]
+    assert (g["21"]["inputs"]["image"], g["22"]["inputs"]["image"]) == ("n1.png [temp]", "n2.png [temp]")
+    # chaque lien du graphe mène à un nœud existant
+    assert all(v[0] in g for x in g.values() for v in x["inputs"].values() if isinstance(v, list))
+
+
+def test_exemple_supprime_laisse_un_trou(client):
+    a, c = exemple(client), exemple(client, "blue")
+    i = client.post("/api/travaux", json={**GUIDE, "exemples": [a, c]}).json()["ids"][0]
+    with base.ouvrir() as b:
+        im = base.ajouter(b, "images", {"fichier": "x.png", "vignette": "x.webp", "largeur": 928, "hauteur": 1664, "phrase": "x",
+                                        "recette": "klein", "graine": 1, "exemples": json.dumps([a, c])})
+    client.patch(f"/api/images/{a}", json={"corbeille": True})
+    assert client.delete(f"/api/images/{a}").status_code == 200
+    x = client.get(f"/api/images/{im}").json()
+    assert x["exemples"] == [0, c] and x["sources"][0] is None and x["sources"][1]["id"] == c
+    assert client.post(f"/api/images/{im}/cousines", json={"nombre": 1}).status_code == 409
+    with base.ouvrir() as b:
+        t = b.execute("SELECT * FROM travaux WHERE id=?", (i,)).fetchone()
+    fil = ouvrier.Fil.__new__(ouvrier.Fil)
+    with pytest.raises(ouvrier.Refus, match="supprimée"):
+        fil.exemples(t)
+
+
+def test_travail_guide_ne_change_pas_de_modele(client):
+    i = client.post("/api/travaux", json={**GUIDE, "exemples": [exemple(client)]}).json()["ids"][0]
+    assert client.post(f"/api/travaux/{i}/adapter").status_code == 409
+
+
+def test_ancienne_base_completee(client):
+    with base.ouvrir() as b:
+        b.execute("ALTER TABLE images DROP COLUMN exemples")
+        b.execute("ALTER TABLE travaux DROP COLUMN exemples")
+    base.preparer()
+    with base.ouvrir() as b:
+        assert b.execute("SELECT exemples FROM images").fetchall() is not None
+        assert b.execute("SELECT exemples FROM travaux").fetchall() is not None
+
+
+def test_nouveaux_modeles_cartes_a_reverifier(client):
+    i = client.post("/api/machines", json={"nom": "Vieille", "type": "direct", "url": "http://127.0.0.1:9"}).json()["id"]
+
+    def connues():
+        with base.ouvrir() as b:
+            return json.loads(b.execute("SELECT etat FROM machines WHERE id=?", (i,)).fetchone()["etat"]).get("recettes")
+    with base.ouvrir() as b:
+        b.execute("UPDATE machines SET etat=? WHERE id=?", (json.dumps({"recettes": ["zimage"]}), i))
+    base.preparer()
+    assert connues() == ["zimage"]
+    with base.ouvrir() as b:
+        b.execute("UPDATE reglages SET valeur='sdxl,zimage' WHERE cle='_modeles_connus'")
+    base.preparer()
+    assert connues() is None

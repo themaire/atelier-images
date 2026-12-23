@@ -72,7 +72,7 @@ type Fiche = Omit<Machine, 'id' | 'prise' | 'a_rendre' | 'choisie' | 'ordre' | '
         <h2>Préférences</h2>
         <form class="fiche" (ngSubmit)="garder(r)">
           <div class="grille2">
-            <div><label for="recette">Modèle au démarrage</label><select id="recette" name="recette" [(ngModel)]="r.recette">@for (x of a.recettes(); track x.cle) { <option [value]="x.cle">{{ x.nom }}</option> }</select></div>
+            <div><label for="recette">Modèle au démarrage</label><select id="recette" name="recette" [(ngModel)]="r.recette">@for (x of a.modeles(false); track x.cle) { <option [value]="x.cle">{{ x.nom }}</option> }</select></div>
             <div><label for="format">Format au démarrage</label><select id="format" name="format" [(ngModel)]="r.format"><option value="vertical">Vertical</option><option value="carre">Carré</option><option value="paysage">Paysage</option></select></div>
             <div><label for="nd">Début de la nuit</label><input id="nd" name="nd" type="time" [(ngModel)]="r.nuit_debut" required></div>
             <div><label for="nf">Fin de la nuit</label><input id="nf" name="nf" type="time" [(ngModel)]="r.nuit_fin" required></div>

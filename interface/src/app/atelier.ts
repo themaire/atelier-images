@@ -1,13 +1,13 @@
 import { Injectable, computed, signal } from '@angular/core';
 import { Champs } from './phrase';
 
-export interface Recette { cle: string; nom: string; resume: string; formats: Formats; essai: Formats; }
+export interface Recette { cle: string; nom: string; resume: string; formats: Formats; essai: Formats; exemples?: number; }
 export type Format = 'vertical' | 'carre' | 'paysage';
 type Formats = Record<Format, [number, number]>;
 export interface EtatMachine { en_ligne?: boolean; version?: string; carte?: string; memoire?: number; memoire_libre?: number; nous?: number; autres?: number; autres_devant?: number; en_cours?: 'nous' | 'autre' | null; recettes?: string[]; message?: string; action?: string; erreur_action?: string; }
 export interface Machine { id: number; nom: string; type: 'direct' | 'ssh'; url: string | null; ssh_hote: string | null; ssh_utilisateur: string | null; ssh_port: number | null; port_distant: number; cmd_demarrer: string | null; cmd_arreter: string | null; active: number | boolean; rendre_auto: number | boolean; prise: number; a_rendre: number; choisie: boolean; ordre: string | null; etat: EtatMachine; }
 export interface Travail { id: number; statut: string; phrase: string; recette: string; largeur: number; hauteur: number; graine: number; machine_id: number | null; prise_par: number | null; carte?: number | null; nuit: number; annuler: number; erreur: string | null; ecoule: number | null; estimation_s: number | null; image_id: number | null; parent_id: number | null; }
-export interface Image { id: number; origine: 'calcul' | 'import'; src: { fichier: string; vignette: string }; largeur: number; hauteur: number; phrase: string; champs: Champs; contre: string; recette: string; reglages: Record<string, unknown>; graine: number; machine: string | null; calcul_s: number | null; parent_id: number | null; lien: string | null; projet_id: number | null; favori: number; corbeille: number; etiquettes: string; cree_le: string; ascendants?: Image[]; descendants?: Image[]; }
+export interface Image { id: number; origine: 'calcul' | 'import'; src: { fichier: string; vignette: string }; largeur: number; hauteur: number; phrase: string; champs: Champs; contre: string; recette: string; reglages: Record<string, unknown>; graine: number; machine: string | null; calcul_s: number | null; parent_id: number | null; lien: string | null; projet_id: number | null; favori: number; corbeille: number; etiquettes: string; cree_le: string; exemples: number[]; sources?: (Image | null)[]; ascendants?: Image[]; descendants?: Image[]; }
 export interface Projet { id: number; nom: string; images: number; total: number; apercu: string[]; }
 export interface Phrase { id: number; nom: string; champ: string; texte: string; }
 export interface Reglages { nuit_debut: string; nuit_fin: string; recette: string; format: Format; }
@@ -77,11 +77,12 @@ export class Atelier {
   }
 
   async rafraichirImages() { try { this.images.set(await this.api<Image[]>('images?limite=40')); } catch { /* signalé par horsLigne */ } }
-  /** Envoie une image de l'utilisateur dans un projet. */
-  async importer(projet: number, f: globalThis.File) {
-    const r = await fetch(`/api/projets/${projet}/images`, { method: 'POST', headers: { 'Content-Type': 'application/octet-stream', 'X-Nom': encodeURIComponent(f.name) }, body: f })
+  /** Envoie une image de l'utilisateur, dans un projet ou non. */
+  async importer(projet: number | null, f: globalThis.File): Promise<Image> {
+    const r = await fetch(projet === null ? '/api/images' : `/api/projets/${projet}/images`, { method: 'POST', headers: { 'Content-Type': 'application/octet-stream', 'X-Nom': encodeURIComponent(f.name) }, body: f })
       .catch(() => { throw new Error('envoi interrompu'); });
     if (!r.ok) throw new Error((await r.json().catch(() => null))?.detail ?? `erreur ${r.status}`);
+    return r.json();
   }
 
   async rafraichirProjets() { try { this.projets.set(await this.api<Projet[]>('projets')); } catch { /* idem */ } }
@@ -113,6 +114,8 @@ export class Atelier {
     localStorage.setItem('notifier', oui ? '1' : '0');
   }
 
+  /** Les modèles qui suivent des images d'exemple, ou les autres. */
+  modeles(guides: boolean) { return this.recettes().filter(r => !!r.exemples === guides); }
   recette(cle: string) { return this.recettes().find(r => r.cle === cle); }
   nomMachine(id: number | null) { return this.machines().find(m => m.id === id)?.nom ?? 'machine retirée'; }
   possede(id: number | null | undefined, recette: string) { return !!this.machines().find(m => m.id === id)?.etat.recettes?.includes(recette); }

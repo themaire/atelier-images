@@ -43,11 +43,22 @@ import { RouterLink } from '@angular/router';
       <p>« Enrichir » traduit ta phrase et complète ce que tu n’as pas dit : cadre, détails du décor, lumière, ambiance, style. Ce que tu as écrit doit rester. Pour garder la main sur chaque mot, utilise plutôt « En anglais ».</p>
       <p>Les ajouts apparaissent dans la phrase guidée, où tu peux les changer un par un. « Revenir à ma phrase » annule tout. Le bouton marche avec Claude et Ollama, pas avec Google.</p>
 
+      <h2 id="exemples">Guider avec des images d’exemple</h2>
+      <p>Dans <a routerLink="/">Créer</a>, ajoute une à trois images sous ta phrase, depuis cet ordinateur ou depuis l’Atelier. La nouvelle image suivra ta phrase et tes exemples. Depuis la page d’une image, « Prendre en exemple » fait la même chose.</p>
+      <ul>
+        <li><strong>Dis ce que tu prends de chacune</strong>, par son numéro : « The room of image 1, with the light of image 2 ».</li>
+        <li><strong>Dis aussi ce qui ne change pas</strong> : « Keep the same furniture and the same window ».</li>
+        <li><strong>Une seule idée à la fois.</strong> Repars toujours de l’image d’origine : de retouche en retouche, la qualité baisse.</li>
+        <li><strong>Une personne reconnaissable ?</strong> Demande-lui son accord avant d’utiliser sa photo.</li>
+      </ul>
+      <p>Avec des exemples, d’autres modèles prennent le relais. Ils demandent la carte du serveur. Tes images y sont envoyées sans leurs données cachées, comme le lieu ou l’appareil, et sont effacées de son dossier temporaire au prochain démarrage de ComfyUI.</p>
+      <p>Une image envoyée depuis cet ordinateur est rangée dans le projet choisi, sinon dans la galerie.</p>
+
       <h2 id="options">Les options de création</h2>
       <dl>
         <dt>Essai rapide</dt><dd>Une image plus petite, pour chercher. Refais-la en grand quand l’idée te plaît.</dd>
         <dt>Graine</dt><dd>Le numéro du hasard. Même phrase, même modèle, même taille et même graine donnent la même image. Vide, elle est tirée au sort.</dd>
-        <dt>Modèle</dt><dd>Z-Image Turbo suit bien les phrases et demande une grosse carte. SDXL convient à une petite carte et préfère des mots-clés.</dd>
+        <dt>Modèle</dt><dd>Z-Image Turbo suit bien les phrases et demande une grosse carte. SDXL convient à une petite carte et préfère des mots-clés. Avec des images d’exemple : Flux 2 Klein est rapide et garde bien les lieux, Qwen Image Edit est plus lent mais garde mieux le détail d’un objet.</dd>
         <dt>Carte</dt><dd>La machine qui calcule. Si elle n’a pas le modèle voulu, l’Atelier en prend un autre et te le dit.</dd>
         <dt>Projet</dt><dd>L’image y sera rangée.</dd>
         <dt>Attendre la nuit</dt><dd>Le calcul attend l’heure choisie dans Réglages.</dd>
@@ -61,7 +72,7 @@ import { RouterLink } from '@angular/router';
       </ul>
 
       <h2 id="projets">Projets et images d’exemple</h2>
-      <p>Un <a routerLink="/projets">projet</a> réunit tes images d’exemple et celles que tu crées. Dépose tes fichiers JPEG, PNG ou WebP dans sa page, 40 Mo au maximum chacun. Elles servent à t’inspirer : elles ne guident pas le calcul.</p>
+      <p>Un <a routerLink="/projets">projet</a> réunit tes images d’exemple et celles que tu crées. Dépose tes fichiers JPEG, PNG ou WebP dans sa page, 40 Mo au maximum chacun. Elles peuvent t’inspirer, ou <a routerLink="/aide" fragment="exemples">guider une création</a>.</p>
       <p>Dans un projet, « Modifier » propose deux suppressions :</p>
       <ul>
         <li><strong>Supprimer le projet</strong> : les images restent dans la galerie.</li>
@@ -104,5 +115,5 @@ import { RouterLink } from '@angular/router';
   `,
 })
 export class Aide {
-  sommaire = [['debut', 'Ta première image'], ['phrase', 'Écrire une bonne phrase'], ['traduire', 'Traduire'], ['enrichir', 'Enrichir'], ['options', 'Options'], ['variantes', 'Explorer'], ['projets', 'Projets'], ['galerie', 'Galerie'], ['file', 'File'], ['cartes', 'Cartes'], ['soucis', 'En cas de souci']];
+  sommaire = [['debut', 'Ta première image'], ['phrase', 'Écrire une bonne phrase'], ['traduire', 'Traduire'], ['enrichir', 'Enrichir'], ['exemples', 'Images d’exemple'], ['options', 'Options'], ['variantes', 'Explorer'], ['projets', 'Projets'], ['galerie', 'Galerie'], ['file', 'File'], ['cartes', 'Cartes'], ['soucis', 'En cas de souci']];
 }

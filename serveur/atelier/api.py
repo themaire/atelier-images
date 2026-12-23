@@ -116,7 +116,7 @@ Court = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, ma
 
 def ligne(r):
     d = dict(r)
-    for k in ("champs", "etat", "reglages"):
+    for k in ("champs", "etat", "reglages", "exemples"):
         if k in d:
             d[k] = json.loads(d[k])
     if "fichier" in d:
@@ -317,7 +317,7 @@ class Demande(BaseModel):
     phrase: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=6000)]
     champs: dict[Champ, Annotated[str, Field(max_length=2000)]] = {}
     contre: str = Field("", max_length=2000)
-    recette: Literal["zimage", "sdxl"] = "zimage"
+    recette: Literal["zimage", "sdxl", "klein", "qwen"] = "zimage"
     largeur: int = Field(ge=256, le=2048)
     hauteur: int = Field(ge=256, le=2048)
     graine: int | None = Field(None, ge=0, le=2**53 - 1)
@@ -325,13 +325,14 @@ class Demande(BaseModel):
     machine_id: int | None = None
     projet_id: int | None = None
     parent_id: int | None = None
+    exemples: list[int] = Field([], max_length=3)       # images à suivre, dans l'ordre : la première est « image 1 »
     nuit: bool = False
 
 
 class ATraduire(BaseModel):
     phrase: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=6000)]
     champs: dict[Champ, Annotated[str, Field(max_length=2000)]] = {}
-    recette: Literal["zimage", "sdxl"] = "zimage"
+    recette: Literal["zimage", "sdxl", "klein", "qwen"] = "zimage"
     action: Literal["anglais", "francais", "enrichir"] = "anglais"      # enrichir : traduire en anglais et compléter ce qui est resté ouvert
 
 
@@ -357,6 +358,12 @@ def recettes_de(b, machine_id):
 
 def deposer(b, x: Demande, lien=None):
     verifier_liens(b, x.projet_id, x.machine_id)
+    suivies = RECETTES[x.recette].get("exemples", 0)
+    if bool(suivies) != bool(x.exemples) or len(x.exemples) > suivies:
+        raise HTTPException(409, f"{RECETTES[x.recette]['nom']} demande une à {suivies} images d'exemple" if suivies
+                            else f"{RECETTES[x.recette]['nom']} ne sait pas suivre des images d'exemple")
+    if any(not b.execute("SELECT 1 FROM images WHERE id=?", (e,)).fetchone() for e in x.exemples):
+        raise HTTPException(409, "Une image d'exemple a été supprimée. Choisis-en une autre.")
     nom, presentes = recettes_de(b, x.machine_id or carte(b))
     if presentes is not None and x.recette not in presentes:      # sinon le travail attendrait sans fin
         raise HTTPException(409, f"{nom} n'a pas le modèle {RECETTES[x.recette]['nom']}. Choisis une autre carte ou un autre modèle.")
@@ -364,7 +371,7 @@ def deposer(b, x: Demande, lien=None):
         parent = trouver(b, "images", x.parent_id)
         lien = lien or ("graine" if x.graine == parent["graine"] else "reprise")
     commun = x.model_dump(exclude={"graine", "nombre"})
-    commun.update(champs=json.dumps(x.champs, ensure_ascii=False), largeur=x.largeur // 16 * 16, hauteur=x.hauteur // 16 * 16, lien=lien)
+    commun.update(champs=json.dumps(x.champs, ensure_ascii=False), exemples=json.dumps(x.exemples), largeur=x.largeur // 16 * 16, hauteur=x.hauteur // 16 * 16, lien=lien)
     # Une graine choisie ne sert qu'à la première image ; les suivantes en tirent d'autres.
     graines = [x.graine if k == 0 and x.graine is not None else secrets.randbelow(2**32) for k in range(x.nombre)]
     return [ajouter(b, "travaux", {**commun, "graine": g}) for g in graines]
@@ -386,7 +393,7 @@ def cousines(i: int, x: Cousines):
         im = ligne(trouver(b, "images", i))
         if im["origine"] == "import":
             raise HTTPException(409, "Une image importée n'a pas de recette, donc pas de cousines")
-        d = Demande(**{k: im[k] for k in ("phrase", "champs", "contre", "recette", "largeur", "hauteur", "projet_id")},
+        d = Demande(**{k: im[k] for k in ("phrase", "champs", "contre", "recette", "largeur", "hauteur", "projet_id", "exemples")},
                     parent_id=i, nombre=x.nombre)
         return {"ids": deposer(b, d, "cousine")}
 
@@ -433,6 +440,9 @@ def agir(i: int, action: Literal["annuler", "devant", "relancer", "adapter"]):
             b.execute("UPDATE travaux SET priorite=(SELECT max(priorite)+1 FROM travaux) WHERE id=?", (i,))
         elif action == "adapter" and t["statut"] == "attente":
             nom, presentes = recettes_de(b, t["machine_id"] or carte(b))
+            if RECETTES[t["recette"]].get("exemples"):
+                raise HTTPException(409, "Ce travail suit des images d'exemple : un autre modèle les ignorerait. Change plutôt de carte.")
+            presentes = [r for r in presentes or [] if not RECETTES[r].get("exemples")]
             if not presentes:
                 raise HTTPException(409, f"{nom or 'Cette carte'} n'a aucun modèle connu de l'Atelier")
             if t["recette"] not in presentes:
@@ -485,6 +495,8 @@ def lire_image(i: int):
             ascendants.insert(0, ligne(r))
             p = r["parent_id"]
         im["ascendants"] = ascendants
+        # Une image d'exemple supprimée laisse un trou, pour que les autres gardent leur numéro.
+        im["sources"] = [ligne(r) if (r := b.execute("SELECT * FROM images WHERE id=?", (e,)).fetchone()) else None for e in im["exemples"]]
         im["descendants"] = [ligne(r) for r in b.execute("SELECT * FROM images WHERE parent_id=? AND corbeille=0 ORDER BY id", (i,))]
     return im
 
@@ -523,6 +535,11 @@ def oublier(b, images):
         b.execute("DELETE FROM images WHERE id=?", (im["id"],))
         for t, k in (("images", "parent_id"), ("travaux", "parent_id"), ("travaux", "image_id")):
             b.execute(f"UPDATE {t} SET {k}=NULL WHERE {k}=?", (im["id"],))
+    partis = {im["id"] for im in images}
+    for t in ("images", "travaux"):
+        for r in b.execute(f"SELECT id, exemples FROM {t} WHERE exemples<>'[]'").fetchall():
+            if partis & set(avant := json.loads(r["exemples"])):
+                modifier(b, t, r["id"], {"exemples": json.dumps([0 if e in partis else e for e in avant])})
     return [f for im in images for f in (im["fichier"], im["vignette"])]
 
 
@@ -623,9 +640,10 @@ PIXELS_MAX = 80_000_000
 FORMATS = {"JPEG": ".jpg", "PNG": ".png", "WEBP": ".webp"}
 
 
+@app.post("/api/images", dependencies=Garde)
 @app.post("/api/projets/{i}/images", dependencies=Garde)
-async def importer(i: int, req: Request):
-    """Une image par demande, envoyée telle quelle. Son nom arrive dans l'en-tête X-Nom."""
+async def importer(req: Request, i: int | None = None):
+    """Une image par demande, envoyée telle quelle, dans un projet ou non. Son nom arrive dans l'en-tête X-Nom."""
     contenu = bytearray()
     async for bloc in req.stream():
         contenu += bloc
@@ -637,7 +655,7 @@ async def importer(i: int, req: Request):
 
 def ranger_import(i, contenu, nom):
     with ouvrir() as b:
-        trouver(b, "projets", i)
+        verifier_liens(b, i)
     try:
         with warnings.catch_warnings():
             warnings.simplefilter("ignore", Image.DecompressionBombWarning)      # la taille est vérifiée juste après

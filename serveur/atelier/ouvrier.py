@@ -10,7 +10,7 @@ import uuid
 from datetime import datetime
 from urllib.parse import urlparse
 
-from PIL import Image
+from PIL import Image, ImageOps
 
 from . import traduction
 from .base import IMAGES, ajouter, carte, modifier, ouvrir, preparer, reglages, vignette
@@ -306,10 +306,31 @@ class Fil(threading.Thread):
                 return t
         return None
 
+    def exemples(self, t):
+        """Envoie les images d'exemple du travail à ComfyUI, sans leurs données cachées (lieu, appareil)."""
+        noms = []
+        for i in json.loads(t["exemples"]):
+            with ouvrir() as b:
+                x = b.execute("SELECT fichier FROM images WHERE id=?", (i,)).fetchone()
+            try:
+                if not x:
+                    raise FileNotFoundError
+                with Image.open(IMAGES / x["fichier"]) as im:
+                    im = ImageOps.exif_transpose(im).convert("RGB")
+            except OSError as e:
+                raise Refus("Une image d'exemple a été supprimée") from e
+            im.thumbnail((2048, 2048))
+            f = io.BytesIO()
+            propre = Image.new("RGB", im.size)
+            propre.paste(im)
+            propre.save(f, "PNG", compress_level=1)
+            noms.append(self.c.televerser(f.getvalue()))
+        return noms
+
     def envoyer(self):
         while t := self.reserver():
             try:
-                p = self.c.deposer(RECETTES[t["recette"]]["graphe"](t))
+                p = self.c.deposer(RECETTES[t["recette"]]["graphe"]({**dict(t), "fichiers": self.exemples(t)}))
             except Refus as e:
                 self.clore(t, "rate", str(e))
                 continue
@@ -384,7 +405,7 @@ class Fil(threading.Thread):
             contre = (t["contre"] or CONTRE_SDXL) if t["recette"] == "sdxl" else ""
             i = ajouter(b, "images", {
                 "fichier": f"{nom}.png", "vignette": f"{nom}.webp", "largeur": im.width, "hauteur": im.height,
-                **{k: t[k] for k in ("phrase", "champs", "recette", "graine", "parent_id", "lien", "projet_id")}, "contre": contre,
+                **{k: t[k] for k in ("phrase", "champs", "recette", "graine", "parent_id", "lien", "projet_id", "exemples")}, "contre": contre,
                 "reglages": json.dumps(RECETTES[t["recette"]]["reglages"]), "machine": m["nom"] if m else None,
                 "machine_id": self.id, "calcul_s": duree})
             b.execute(f"UPDATE travaux SET statut='fini', image_id=?, erreur=NULL, fini_le={MAINTENANT} WHERE id=?", (i, t["id"]))

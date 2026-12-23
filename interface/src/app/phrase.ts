@@ -96,12 +96,13 @@ export function relire(phrase: string, champs: Champs): Texte {
 }
 
 /** Conseils tirés de l'expérience : ils informent, ils ne bloquent rien. */
-export function conseils(phrase: string, recette: string): string[] {
+export function conseils(phrase: string, recette: string, guide = false): string[] {
   const r: string[] = [];
   const mots = phrase.trim().split(/\s+/).filter(Boolean);
   if (!mots.length) return r;
   if (/\b(le|la|les|un|une|des|dans|avec|sur|est|du)\b/i.test(phrase) && !/\b(the|with|and|in|of)\b/i.test(phrase))
     r.push('Les modèles comprennent mieux l’anglais.');
+  if (guide) return r;
   if (mots.length < 8) r.push('Phrase courte : la machine décidera du décor, de la lumière et du cadre.');
   if (/\b(no|not|without|never)\b/i.test(phrase)) r.push('Dis ce que tu veux voir : nommer ce que tu refuses le fait souvent apparaître.');
   if (recette === 'sdxl' && mots.length > 55) r.push('SDXL retient mal les longues phrases. Des mots-clés suffisent.');

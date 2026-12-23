@@ -8,6 +8,7 @@ import shlex
 import socket
 import subprocess
 import time
+import uuid
 
 import httpx
 
@@ -135,6 +136,11 @@ class Machine:
     def file(self):
         q = self.appel("GET", "/queue").json()
         return [x[1] for x in q["queue_running"]], [x[1] for x in sorted(q["queue_pending"], key=lambda x: x[0])]
+
+    def televerser(self, contenu):
+        """Envoie une image d'exemple. Dossier temporaire et nom neutre : ComfyUI l'efface à son prochain départ."""
+        r = self.appel("POST", "/upload/image", files={"image": (f"{uuid.uuid4().hex}.png", contenu, "image/png")}, data={"type": "temp"}, timeout=120).json()
+        return f"{r['name']} [temp]"
 
     def deposer(self, graphe):
         r = self.appel("POST", "/prompt", json={"prompt": graphe}).json()

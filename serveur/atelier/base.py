@@ -6,6 +6,8 @@ import sqlite3
 from contextlib import contextmanager
 from pathlib import Path
 
+from .recettes import RECETTES
+
 DONNEES = Path(os.environ.get("ATELIER_DONNEES", "donnees")).resolve()
 IMAGES = Path(os.environ.get("ATELIER_IMAGES", DONNEES / "images")).resolve()
 BASE = DONNEES / "atelier.db"
@@ -27,14 +29,14 @@ CREATE TABLE IF NOT EXISTS travaux (
   recette TEXT NOT NULL, largeur INTEGER NOT NULL, hauteur INTEGER NOT NULL, graine INTEGER NOT NULL,
   machine_id INTEGER, prise_par INTEGER, nuit INTEGER NOT NULL DEFAULT 0, priorite INTEGER NOT NULL DEFAULT 0,
   projet_id INTEGER REFERENCES projets(id) ON DELETE SET NULL, parent_id INTEGER, lien TEXT,
-  prompt_id TEXT, tentatives INTEGER NOT NULL DEFAULT 0, annuler INTEGER NOT NULL DEFAULT 0, erreur TEXT,
+  exemples TEXT NOT NULL DEFAULT '[]', prompt_id TEXT, tentatives INTEGER NOT NULL DEFAULT 0, annuler INTEGER NOT NULL DEFAULT 0, erreur TEXT,
   cree_le TEXT NOT NULL DEFAULT (datetime('now')), debut_le TEXT, fini_le TEXT, image_id INTEGER);
 CREATE INDEX IF NOT EXISTS travaux_statut ON travaux(statut);
 CREATE TABLE IF NOT EXISTS images (
   id INTEGER PRIMARY KEY, origine TEXT NOT NULL DEFAULT 'calcul' CHECK (origine IN ('calcul','import')), fichier TEXT NOT NULL, vignette TEXT NOT NULL, largeur INTEGER NOT NULL, hauteur INTEGER NOT NULL,
   phrase TEXT NOT NULL, champs TEXT NOT NULL DEFAULT '{}', contre TEXT NOT NULL DEFAULT '', recette TEXT NOT NULL,
   reglages TEXT NOT NULL DEFAULT '{}', graine INTEGER NOT NULL, machine TEXT, machine_id INTEGER, calcul_s REAL,
-  parent_id INTEGER, lien TEXT, projet_id INTEGER REFERENCES projets(id) ON DELETE SET NULL,
+  parent_id INTEGER, lien TEXT, exemples TEXT NOT NULL DEFAULT '[]', projet_id INTEGER REFERENCES projets(id) ON DELETE SET NULL,
   favori INTEGER NOT NULL DEFAULT 0, corbeille INTEGER NOT NULL DEFAULT 0, etiquettes TEXT NOT NULL DEFAULT '',
   cree_le TEXT NOT NULL DEFAULT (datetime('now')));
 CREATE INDEX IF NOT EXISTS images_parent ON images(parent_id);
@@ -64,10 +66,21 @@ def preparer():
         c.execute("PRAGMA journal_mode=WAL")
         c.executescript(SCHEMA)
         # Colonnes ajoutées après la première version : la base existante est complétée sur place.
-        if "a_rendre" not in [x["name"] for x in c.execute("PRAGMA table_info(machines)")]:
-            c.execute("ALTER TABLE machines ADD COLUMN a_rendre INTEGER NOT NULL DEFAULT 0")
+        for table, colonne, genre in (("machines", "a_rendre", "INTEGER NOT NULL DEFAULT 0"),
+                                      ("travaux", "exemples", "TEXT NOT NULL DEFAULT '[]'"), ("images", "exemples", "TEXT NOT NULL DEFAULT '[]'")):
+            if colonne not in [x["name"] for x in c.execute(f"PRAGMA table_info({table})")]:
+                c.execute(f"ALTER TABLE {table} ADD COLUMN {colonne} {genre}")
         for k, v in {**REGLAGES, "_secret": secrets.token_hex(32)}.items():
             c.execute("INSERT OR IGNORE INTO reglages VALUES (?,?)", (k, v))
+        # De nouveaux modèles pris en charge : ce qu'on savait de chaque carte est à revérifier à sa prochaine réponse.
+        connus = ",".join(sorted(RECETTES))
+        vus = c.execute("SELECT valeur FROM reglages WHERE cle='_modeles_connus'").fetchone()
+        if not vus or vus["valeur"] != connus:
+            for m in c.execute("SELECT id, etat FROM machines").fetchall():
+                etat = json.loads(m["etat"])
+                etat.pop("recettes", None)
+                c.execute("UPDATE machines SET etat=? WHERE id=?", (json.dumps(etat), m["id"]))
+            c.execute("INSERT OR REPLACE INTO reglages VALUES ('_modeles_connus',?)", (connus,))
         # Une seule fois : si l'utilisateur supprime une machine, elle ne revient pas au redémarrage.
         premiere_fois = c.execute("INSERT OR IGNORE INTO reglages VALUES ('_machines_semees','1')").rowcount
         if premiere_fois:

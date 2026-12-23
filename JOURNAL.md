@@ -4,6 +4,15 @@ Le plus récent en haut. Chaque entrée dit ce qui change pour l'utilisateur et 
 
 ## 24/12/2026
 
+### Guider avec des images d'exemple
+- Dans Créer, une à trois images d'exemple accompagnent la phrase : envoyées depuis l'ordinateur, glissées, ou prises dans l'Atelier. Chaque image a un numéro à citer dans la phrase (« image 1 »).
+- Page d'une image : bouton « Prendre en exemple », et rappel des exemples suivis. « Repartir de là » et « 4 cousines » les reprennent.
+- Deux modèles s'en chargent, déjà présents sur le serveur. Même essai, 928 × 1664 : Flux 2 Klein 21 à 27 s, garde mieux le lieu, choisi par défaut ; Qwen Image Edit 41 à 65 s, garde mieux un objet mais a réinventé le lieu avec trois images.
+- Sur une carte sans ces modèles, l'Atelier le dit et propose de changer de carte.
+- Les images partent vers ComfyUI sans leurs données cachées, dans son dossier temporaire.
+- Traduire et enrichir gardent les numéros d'images, vérifié avec Gemma 26b.
+- À vérifier : la ressemblance d'une personne, pas essayée.
+
 ### README illustré
 - Présentation du projet avec deux captures de l'application (dossier `img`).
 

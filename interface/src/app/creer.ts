@@ -1,7 +1,7 @@
 import { Component, computed, effect, inject, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { RouterLink } from '@angular/router';
-import { Atelier, Format, Phrase, duree } from './atelier';
+import { Atelier, Format, Image, Phrase, duree } from './atelier';
 import { Brouillon } from './brouillon';
 import { CarteEteinte } from './carte-eteinte';
 import { Champ, Champs, Texte, VIDE, conseils, editer, relire, remplir, valeur, valeurs } from './phrase';
@@ -40,6 +40,34 @@ type Action = 'enrichir' | 'anglais' | 'francais';
           (keydown.control.enter)="lancer()" placeholder="A lighthouse on a cliff at dusk, waves below, warm light in the window, wide shot"></textarea>
         @if (origine(); as o) { <p class="conseil">{{ o.action === 'enrichir' ? 'Enrichi' : 'Traduit' }} par {{ o.service }}. @if (o.action === 'enrichir') { Relis les ajouts : ils sont aussi dans la phrase guidée. } @if (o.action === 'francais') { Avant de créer, remets ta phrase en anglais. } <button type="button" class="lien" (click)="b.texte.set(o.texte); origine.set(null)">{{ o.action === 'francais' ? 'Revenir à la version d’avant' : 'Revenir à ma phrase' }}</button></p> }
         @for (c of avis(); track c) { <p class="conseil">{{ c }}</p> }
+
+        <section class="exemples" aria-labelledby="titre-exemples" (dragover)="$event.preventDefault()" (drop)="deposer($event)">
+          <div class="rangee ligne-phrase">
+            <h2 id="titre-exemples">Images d’exemple</h2>
+            <span class="boutons">
+              <button type="button" (click)="fichiers.click()" [disabled]="envoi() || b.exemples().length >= 3">{{ envoi() ? 'Envoi…' : 'De cet ordinateur' }}</button>
+              <button type="button" (click)="ouvrirChoix()" [attr.aria-expanded]="choix()">De l’Atelier</button>
+              <input #fichiers type="file" accept="image/jpeg,image/png,image/webp" multiple hidden (change)="envoyer(fichiers.files); fichiers.value = ''">
+            </span>
+          </div>
+          @if (b.exemples().length) {
+            <div class="vignettes">
+              @for (e of b.exemples(); track e.id) {
+                <figure><img [src]="e.src.vignette" [alt]="e.phrase"><figcaption>Image {{ $index + 1 }}</figcaption>
+                  <button type="button" class="discret" (click)="b.basculer(e)" [attr.aria-label]="'Retirer l’image ' + ($index + 1)">Retirer</button></figure>
+              }
+            </div>
+            <p class="aide">Dis dans ta phrase ce que tu prends de chacune : « The place of image 1@if (b.exemples().length > 1) {, with the light of image 2}@else {, at night, under the snow} ».</p>
+          } @else { <p class="aide">Facultatif. L’image créée suivra ta phrase et une à trois images.</p> }
+          @if (choix()) {
+            <div class="choisir">
+              @for (i of candidates(); track i.id) {
+                <button type="button" (click)="b.basculer(i)" [attr.aria-pressed]="estExemple(i)" [title]="i.phrase"><img [src]="i.src.vignette" [alt]="i.phrase" loading="lazy"></button>
+              } @empty { <p class="aide">Aucune image ici pour l’instant.</p> }
+            </div>
+            <p class="aide">{{ b.projet() === null ? 'Tes dernières images. Choisis un projet plus bas pour ne voir que les siennes.' : 'Les images du projet choisi.' }} <button type="button" class="lien" (click)="choix.set(false)">Fermer</button></p>
+          }
+        </section>
 
         <details [open]="guide()" (toggle)="guide.set($any($event.target).open)">
           <summary>Phrase guidée</summary>
@@ -88,8 +116,8 @@ type Action = 'enrichir' | 'anglais' | 'francais';
           <div><label for="graine">Graine</label>
             <input id="graine" name="graine" type="number" min="0" [ngModel]="b.graine()" (ngModelChange)="b.graine.set($event)" placeholder="au hasard"></div>
           <div><label for="recette">Modèle</label>
-            <select id="recette" name="recette" [ngModel]="b.recette()" (ngModelChange)="b.voulue.set($event); b.taille.set(null)">
-              @for (r of a.recettes(); track r.cle) { <option [value]="r.cle" [disabled]="!!a.carte()?.etat?.recettes && !a.possede(a.carte()?.id, r.cle)">{{ r.nom }}</option> }
+            <select id="recette" name="recette" [ngModel]="b.recette()" (ngModelChange)="(b.exemples().length ? b.guide : b.voulue).set($event); b.taille.set(null)">
+              @for (r of a.modeles(!!b.exemples().length); track r.cle) { <option [value]="r.cle" [disabled]="!!a.carte()?.etat?.recettes && !a.possede(a.carte()?.id, r.cle)">{{ r.nom }}</option> }
             </select></div>
           <div><label for="carte">Carte</label>
             <select id="carte" name="carte" [ngModel]="a.carte()?.id" (ngModelChange)="a.choisir($event)">
@@ -101,7 +129,11 @@ type Action = 'enrichir' | 'anglais' | 'francais';
               @for (p of a.projets(); track p.id) { <option [ngValue]="p.id">{{ p.nom }}</option> }
             </select></div>
         </div>
-        @if (b.recette() !== b.voulue()) { <p class="conseil">{{ a.carte()?.nom }} n’a pas {{ a.recette(b.voulue())?.nom }} : {{ a.recette(b.recette())?.nom }} le remplace. Pour l’autre, change de carte.</p> }
+        @if (sansGuide()) {
+          <p class="alerte">{{ a.carte()?.nom }} n’a pas de modèle qui suit des images d’exemple.
+            @if (carteGuide(); as m) { <button type="button" class="lien" (click)="a.choisir(m.id)">Passer sur {{ m.nom }}</button> }</p>
+        }
+        @if (b.recette() !== b.demandee()) { <p class="conseil">{{ a.carte()?.nom }} n’a pas {{ a.recette(b.demandee())?.nom }} : {{ a.recette(b.recette())?.nom }} le remplace. Pour l’autre, change de carte.</p> }
         @if (b.recette() === 'sdxl') {
           <label for="contre">Ce que tu ne veux pas</label>
           <input id="contre" name="contre" [ngModel]="b.contre()" (ngModelChange)="b.contre.set($event)" placeholder="blurry, text, watermark">
@@ -110,7 +142,7 @@ type Action = 'enrichir' | 'anglais' | 'francais';
           @if (a.reglages(); as r) { <small>({{ r.nuit_debut }} à {{ r.nuit_fin }})</small> }</label>
 
         <div class="lancer">
-          <button class="principal" [disabled]="!valide() || occupe() || !!traduit()">{{ b.nombre() > 1 ? 'Créer ' + b.nombre() + ' images' : 'Créer l’image' }}</button>
+          <button class="principal" [disabled]="!valide() || occupe() || envoi() || sansGuide() || !!traduit()">{{ b.nombre() > 1 ? 'Créer ' + b.nombre() + ' images' : 'Créer l’image' }}</button>
           <p>{{ info() }}</p>
         </div>
       </form>
@@ -159,7 +191,7 @@ export class Creer {
     { cle: 'style', nom: 'Style', exemple: 'photorealistic, 35mm lens' },
   ];
   formats: { cle: Format; nom: string; ratio: string }[] = [{ cle: 'vertical', nom: 'Vertical', ratio: '9/16' }, { cle: 'carre', nom: 'Carré', ratio: '1' }, { cle: 'paysage', nom: 'Paysage', ratio: '16/9' }];
-  avis = computed(() => conseils(this.b.texte().phrase, this.b.recette()));
+  avis = computed(() => conseils(this.b.texte().phrase, this.b.recette(), !!this.b.exemples().length));
   valide = computed(() => !!this.b.texte().phrase.trim() && this.b.nombre() >= 1 && this.b.nombre() <= 24);
   info = computed(() => {
     const [l, h] = this.b.dimensions();
@@ -172,11 +204,42 @@ export class Creer {
     return `${l} × ${h}${temps}${absent}`;
   });
 
-  constructor() { effect(() => { this.a.reglages(); this.b.preparer(); }); }
+  envoi = signal(false);
+  choix = signal(false);
+  candidates = signal<Image[]>([]);
+  /** La carte choisie ne sait pas suivre d'images. */
+  sansGuide = computed(() => { const r = this.a.carte()?.etat.recettes; return !!this.b.exemples().length && !!r && !r.includes(this.b.recette()); });
+  carteGuide = computed(() => this.a.machines().find(m => m.active && this.a.modeles(true).some(r => m.etat.recettes?.includes(r.cle))));
+
+  constructor() {
+    effect(() => { this.a.reglages(); this.b.preparer(); });
+    effect(() => { this.a.images(); const p = this.b.projet(); if (this.choix()) this.chercher(p); });
+  }
+
+  ouvrirChoix() { this.choix.update(x => !x); }
+  estExemple(i: Image) { return this.b.exemples().some(x => x.id === i.id); }
+  private async chercher(p: number | null) {
+    const l = await this.a.tenter(() => this.a.api<Image[]>('images?limite=60' + (p === null ? '' : '&projet_id=' + p)));
+    if (l && p === this.b.projet()) this.candidates.set(l);
+  }
+  deposer(e: DragEvent) { e.preventDefault(); this.envoyer(e.dataTransfer?.files ?? null); }
+  async envoyer(l: FileList | null) {
+    const tous = [...(l ?? [])], place = 3 - this.b.exemples().length;
+    if (!tous.length || this.envoi()) return;
+    this.envoi.set(true);
+    let souci = tous.length > place ? 'Trois images d’exemple au maximum : les autres n’ont pas été envoyées.' : '';
+    for (const f of tous.slice(0, place)) {
+      try { this.b.basculer(await this.a.importer(this.b.projet(), f)); }
+      catch (e) { souci = `${f.name} : ${(e as Error).message}`; }
+    }
+    this.envoi.set(false);
+    if (souci) this.a.dire(souci, true);
+    this.a.rafraichirImages(); this.a.rafraichirProjets();
+  }
 
   part(ecoule: number | null, estimation: number | null) { return ecoule && estimation ? Math.min(0.96, ecoule / estimation) : 0; }
   nomChamp(c: string) { return this.champs.find(x => x.cle === c)?.nom ?? 'Phrase entière'; }
-  detacher() { this.origine.set(null); this.b.parent.set(null); this.b.graine.set(null); this.b.taille.set(null); this.b.texte.set(VIDE); }
+  detacher() { this.origine.set(null); this.b.exemples.set([]); this.b.parent.set(null); this.b.graine.set(null); this.b.taille.set(null); this.b.texte.set(VIDE); }
   aGarder() { return this.modeleChamp === 'phrase' ? this.b.texte().phrase.trim() : valeur(this.b.texte(), this.modeleChamp as Champ).trim(); }
 
   utiliser(p: Phrase) {
@@ -201,12 +264,12 @@ export class Creer {
     this.origine.set({ texte, service: r.service, action });
   }
   async lancer() {
-    if (!this.valide() || this.occupe() || this.traduit()) return;
+    if (!this.valide() || this.occupe() || this.envoi() || this.sansGuide() || this.traduit()) return;
     this.occupe.set(true);
     const b = this.b, [largeur, hauteur] = b.dimensions();
     await this.a.tenter(() => this.a.api('travaux', 'POST', {
       phrase: b.texte().phrase, champs: valeurs(b.texte()), contre: b.recette() === 'sdxl' ? b.contre() : '', recette: b.recette(), largeur, hauteur,
-      graine: b.graine(), nombre: b.nombre(), projet_id: b.projet(), parent_id: b.parent()?.id ?? null, nuit: b.nuit(),
+      graine: b.graine(), nombre: b.nombre(), projet_id: b.projet(), parent_id: b.parent()?.id ?? null, exemples: b.exemples().map(e => e.id), nuit: b.nuit(),
     }));
     this.occupe.set(false);
     this.a.suivre();
