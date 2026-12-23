@@ -157,7 +157,7 @@ type Action = 'enrichir' | 'anglais' | 'francais';
             </div>
           }
           @for (i of a.images(); track i.id) {
-            <a class="tuile" [routerLink]="['/image', i.id]" [style.aspect-ratio]="i.largeur + '/' + i.hauteur"><img [src]="i.src.vignette" [alt]="i.phrase" loading="lazy"></a>
+            <a class="tuile" (click)="a.parcours.set({ images: a.images(), suite: '' })" [routerLink]="['/image', i.id]" [style.aspect-ratio]="i.largeur + '/' + i.hauteur"><img [src]="i.src.vignette" [alt]="i.phrase" loading="lazy"></a>
           }
         </div>
         @if (!a.images().length && !a.file().actifs.length) {

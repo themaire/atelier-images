@@ -27,6 +27,8 @@ export class Atelier {
   readonly traduction = signal<Traduction | null>(null);
   readonly file = signal<File>({ actifs: [], recents: [], durees: {} });
   readonly images = signal<Image[]>([]);          // les dernières, pour la page Créer
+  /** Les images entre lesquelles on passe avec les flèches. « suite » est la recherche qui donne les plus anciennes. */
+  readonly parcours = signal<{ images: Image[]; suite: string | null }>({ images: [], suite: null });
   readonly message = signal<{ texte: string; erreur: boolean } | null>(null);
   readonly horsLigne = signal(false);
   readonly notifier = signal(localStorage.getItem('notifier') === '1' && globalThis.Notification?.permission === 'granted');

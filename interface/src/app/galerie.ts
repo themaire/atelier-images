@@ -21,7 +21,7 @@ import { Icone } from './icone';
     </header>
     <div class="mur large">
       @for (i of images(); track i.id) {
-        <a class="tuile" [routerLink]="['/image', i.id]" [style.aspect-ratio]="i.largeur + '/' + i.hauteur">
+        <a class="tuile" [routerLink]="['/image', i.id]" [style.aspect-ratio]="i.largeur + '/' + i.hauteur" (click)="a.parcours.set({ images: images(), suite: criteres().toString() })">
           <img [src]="i.src.vignette" [alt]="i.phrase" loading="lazy">
           @if (i.favori) { <app-icone class="coeur" nom="favori" [plein]="true" /> }
         </a>
@@ -47,11 +47,16 @@ export class Galerie {
   }
   chercher(v: string) { clearTimeout(this.minuterie); this.minuterie = setTimeout(() => this.q.set(v), 250); }
 
+  criteres() {
+    const p = new URLSearchParams({ q: this.q(), favori: String(this.favori()), corbeille: String(this.corbeille()) });
+    if (this.projet() !== null) p.set('projet_id', String(this.projet()));
+    return p;
+  }
   async charger(suite = false) {
     const tour = ++this.tour, l = this.images();
     const limite = suite ? 60 : Math.min(200, Math.max(60, l.length));
-    const p = new URLSearchParams({ q: this.q(), limite: String(limite), favori: String(this.favori()), corbeille: String(this.corbeille()) });
-    if (this.projet() !== null) p.set('projet_id', String(this.projet()));
+    const p = this.criteres();
+    p.set('limite', String(limite));
     if (suite && l.length) p.set('avant', String(l[l.length - 1].id));
     const r = await this.a.tenter(() => this.a.api<Image[]>('images?' + p));
     if (!r || tour !== this.tour) return;       // une recherche plus récente est partie

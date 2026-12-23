@@ -4,6 +4,9 @@ Le plus récent en haut. Chaque entrée dit ce qui change pour l'utilisateur et 
 
 ## 24/12/2026
 
+### Passer d'une image à l'autre
+- Sur la page d'une image, un bouton de chaque côté et les flèches gauche et droite du clavier. On reste dans la liste d'où l'on vient (galerie filtrée, projet, mur de Créer), et la suite se charge toute seule. « Précédent » du navigateur ramène à cette page.
+
 ### Projet public
 - Licence MIT, et capture des images d'exemple dans le README.
 

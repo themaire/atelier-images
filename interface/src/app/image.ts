@@ -7,13 +7,18 @@ import { Icone } from './icone';
 
 @Component({
   selector: 'app-image',
+  host: { '(document:keydown)': 'touche($event)' },
   imports: [FormsModule, RouterLink, Icone],
   template: `
     @if (i(); as i) {
       <div class="vue">
+        <div class="visionneuse">
+        <button type="button" class="icone" (click)="aller(-1)" [disabled]="!precedente()" title="Image précédente (flèche gauche)" aria-label="Image précédente"><app-icone nom="gauche" /></button>
         <a class="grande" [href]="i.src.fichier" target="_blank" title="Ouvrir en taille réelle">
           <img [src]="i.src.fichier" [alt]="i.phrase" [width]="i.largeur" [height]="i.hauteur">
         </a>
+        <button type="button" class="icone" (click)="aller(1)" [disabled]="!suivante()" title="Image suivante (flèche droite)" aria-label="Image suivante"><app-icone nom="droite" /></button>
+        </div>
         <aside>
           <div class="rangee">
             <h1>Image {{ i.id }}</h1>
@@ -87,12 +92,51 @@ export class VueImage {
   sur = signal(false);
   reglages = computed(() => { const r = this.i()?.reglages ?? {}; return `${r['etapes']} étapes, cfg ${r['cfg']}, ${r['echantillonneur']}`; });
 
-  constructor() { effect(() => { const id = this.id(); this.a.images(); untracked(() => this.charger(id)); }); }
+  private rang = computed(() => this.a.parcours().images.findIndex(x => String(x.id) === this.id()));
+  precedente = computed(() => this.rang() > 0 ? this.a.parcours().images[this.rang() - 1] : undefined);
+  suivante = computed(() => this.rang() >= 0 ? this.a.parcours().images[this.rang() + 1] : undefined);
+
+  constructor() {
+    effect(() => { const id = this.id(); this.a.images(); untracked(() => this.charger(id)); });
+    // Les voisines sont chargées d'avance, pour passer de l'une à l'autre sans attendre.
+    effect(() => { for (const x of [this.suivante(), this.precedente()]) if (x) new globalThis.Image().src = x.src.fichier; });
+  }
+
+  aller(sens: -1 | 1) {
+    const x = sens < 0 ? this.precedente() : this.suivante();
+    // Une seule étape dans l'historique : « Précédent » ramène à la galerie.
+    if (x) this.routeur.navigate(['/image', x.id], { replaceUrl: true });
+  }
+  touche(e: KeyboardEvent) {
+    const sens = e.key === 'ArrowLeft' ? -1 : e.key === 'ArrowRight' ? 1 : 0;
+    if (!sens || e.altKey || e.ctrlKey || e.metaKey || e.shiftKey || (e.target as HTMLElement).closest?.('input, select, textarea')) return;
+    e.preventDefault();
+    this.aller(sens);
+  }
+
+  /** Prépare les voisines : la suite de la liste en cours, ou la galerie si on arrive directement sur l'image. */
+  private async entourer(i: Image) {
+    const p = this.a.parcours(), l = p.images, rang = l.findIndex(x => x.id === i.id);
+    if (rang >= 0 && (rang < l.length - 1 || p.suite === null)) return;
+    const suite = rang >= 0 ? p.suite! : `corbeille=${!!i.corbeille}`;
+    const lire = (q: string) => this.a.api<Image[]>(`images?${suite}&${q}`).catch(() => null);
+    let images = rang >= 0 ? null : await lire('limite=200');
+    if (images && !images.some(x => x.id === i.id)) images = null;
+    if (!images) {
+      const apres = await lire(`limite=60&avant=${i.id}`);
+      if (!apres) return;
+      images = [...(rang >= 0 ? l : [i]), ...apres];
+    }
+    if (this.a.parcours() === p) this.a.parcours.set({ images, suite: images.at(-1)!.id === i.id ? null : suite });
+  }
 
   async charger(id: string) {
-    if (String(this.i()?.id) !== id) { this.i.set(null); this.sur.set(false); this.absente.set(false); }
-    try { const x = await this.a.api<Image>('images/' + encodeURIComponent(id)); if (this.id() === id) this.i.set(x); }
-    catch { if (this.id() === id && !this.i()) this.absente.set(true); }
+    if (String(this.i()?.id) !== id) {
+      this.i.set(this.a.parcours().images.find(x => String(x.id) === id) ?? null);      // affichée tout de suite, complétée ensuite
+      this.sur.set(false); this.absente.set(false);
+    }
+    try { const x = await this.a.api<Image>('images/' + encodeURIComponent(id)); if (this.id() === id) { this.i.set(x); this.entourer(x); } }
+    catch { if (this.id() === id && !this.i()?.ascendants) { this.i.set(null); this.absente.set(true); } }
   }
   date(d: string) { return new Date(d.replace(' ', 'T') + 'Z').toLocaleString('fr-FR', { dateStyle: 'long', timeStyle: 'short' }); }
   lien(x: Image) { return ({ cousine: 'Cousine', graine: 'Même graine', reprise: 'Reprise' } as Record<string, string>)[x.lien ?? ''] ?? 'Origine'; }
@@ -100,7 +144,8 @@ export class VueImage {
   async changer(v: Record<string, unknown>) {
     const x = await this.a.tenter(() => this.a.api<Image>('images/' + this.i()!.id, 'PATCH', v));
     if (!x) return;
-    this.i.update(i => ({ ...i!, ...x }));
+    this.i.update(i => i?.id === x.id ? { ...i, ...x } : i);
+    this.a.parcours.update(p => ({ ...p, images: p.images.map(y => y.id === x.id ? x : y) }));
     if ('corbeille' in v) this.a.dire(v['corbeille'] ? 'Mise à la corbeille' : 'Image restaurée');
     this.a.rafraichirImages(); this.a.rafraichirProjets();
   }
@@ -115,6 +160,9 @@ export class VueImage {
   }
   async supprimer(i: Image) {
     if (!this.sur()) { this.sur.set(true); return; }
-    if (await this.a.tenter(() => this.a.api('images/' + i.id, 'DELETE'), 'Image supprimée')) this.routeur.navigateByUrl('/galerie');
+    if (await this.a.tenter(() => this.a.api('images/' + i.id, 'DELETE'), 'Image supprimée')) {
+      this.a.parcours.update(p => ({ ...p, images: p.images.filter(x => x.id !== i.id) }));
+      this.routeur.navigateByUrl('/galerie');
+    }
   }
 }
