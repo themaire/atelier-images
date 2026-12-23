@@ -6,6 +6,8 @@ import { Brouillon } from './brouillon';
 import { CarteEteinte } from './carte-eteinte';
 import { Champ, Champs, Texte, VIDE, conseils, editer, relire, remplir, valeur, valeurs } from './phrase';
 
+type Action = 'enrichir' | 'anglais' | 'francais';
+
 @Component({
   selector: 'app-creer',
   imports: [FormsModule, RouterLink, CarteEteinte],
@@ -26,8 +28,9 @@ import { Champ, Champs, Texte, VIDE, conseils, editer, relire, remplir, valeur, 
           @if (a.traduction(); as t) {
             @if (t.pret) {
               <span class="boutons">
-                @if (t.service !== 'google') { <button type="button" (click)="traduire(true)" [disabled]="!!traduit() || !b.texte().phrase.trim()" [title]="'Traduit et complète ce que tu n’as pas dit : cadre, décor, lumière, style. Ta phrase est envoyée à ' + t.noms[t.service]">{{ traduit() === 'enrichir' ? 'En cours…' : 'Enrichir' }}</button> }
-                <button type="button" (click)="traduire()" [disabled]="!!traduit() || !b.texte().phrase.trim()" [title]="'Ta phrase est envoyée à ' + t.noms[t.service]">{{ traduit() === 'traduire' ? 'Traduction…' : 'Traduire en anglais' }}</button>
+                @for (x of actions; track x.cle) {
+                  @if (x.cle !== 'enrichir' || t.service !== 'google') { <button type="button" (click)="traduire(x.cle)" [disabled]="!!traduit() || !b.texte().phrase.trim()" [title]="x.aide + ' Ta phrase est envoyée à ' + t.noms[t.service] + '.'">{{ traduit() === x.cle ? 'En cours…' : x.nom }}</button> }
+                }
               </span>
             }
             @else { <a class="bouton" routerLink="/reglages" fragment="traduction">Activer la traduction</a> }
@@ -35,7 +38,7 @@ import { Champ, Champs, Texte, VIDE, conseils, editer, relire, remplir, valeur, 
         </div>
         <textarea id="phrase" name="phrase" rows="5" lang="en" [readonly]="!!traduit()" [ngModel]="b.texte().phrase" (ngModelChange)="b.texte.set(editer(b.texte(), $event))"
           (keydown.control.enter)="lancer()" placeholder="A lighthouse on a cliff at dusk, waves below, warm light in the window, wide shot"></textarea>
-        @if (origine(); as o) { <p class="conseil">{{ o.enrichi ? 'Enrichi' : 'Traduit' }} par {{ o.service }}. @if (o.enrichi) { Relis les ajouts : ils sont aussi dans la phrase guidée. } <button type="button" class="lien" (click)="b.texte.set(o.texte); origine.set(null)">Revenir à ma phrase</button></p> }
+        @if (origine(); as o) { <p class="conseil">{{ o.action === 'enrichir' ? 'Enrichi' : 'Traduit' }} par {{ o.service }}. @if (o.action === 'enrichir') { Relis les ajouts : ils sont aussi dans la phrase guidée. } @if (o.action === 'francais') { Avant de créer, remets ta phrase en anglais. } <button type="button" class="lien" (click)="b.texte.set(o.texte); origine.set(null)">{{ o.action === 'francais' ? 'Revenir à la version d’avant' : 'Revenir à ma phrase' }}</button></p> }
         @for (c of avis(); track c) { <p class="conseil">{{ c }}</p> }
 
         <details [open]="guide()" (toggle)="guide.set($any($event.target).open)">
@@ -138,8 +141,13 @@ export class Creer {
   editer = editer; remplir = remplir; valeur = valeur;
   guide = signal(false);
   occupe = signal(false);
-  traduit = signal<'' | 'traduire' | 'enrichir'>('');
-  origine = signal<{ texte: Texte; service: string; enrichi: boolean } | null>(null);
+  actions: { cle: Action; nom: string; aide: string }[] = [
+    { cle: 'enrichir', nom: 'Enrichir', aide: 'Traduit en anglais et complète ce que tu n’as pas dit : cadre, décor, lumière, style.' },
+    { cle: 'anglais', nom: 'En anglais', aide: 'Traduit en anglais, sans rien ajouter.' },
+    { cle: 'francais', nom: 'En français', aide: 'Traduit en français, pour relire ou retoucher.' },
+  ];
+  traduit = signal<'' | Action>('');
+  origine = signal<{ texte: Texte; service: string; action: Action } | null>(null);
   modeleNom = '';
   modeleChamp = 'style';
   champs: { cle: Champ; nom: string; exemple: string }[] = [
@@ -182,15 +190,15 @@ export class Creer {
   async oublier(p: Phrase) {
     if (await this.a.tenter(() => this.a.api('phrases/' + p.id, 'DELETE'))) this.a.phrases.update(l => l.filter(x => x.id !== p.id));
   }
-  async traduire(enrichir = false) {
+  async traduire(action: Action) {
     const texte = this.b.texte();
     if (this.traduit() || !texte.phrase.trim()) return;
-    this.traduit.set(enrichir ? 'enrichir' : 'traduire');
-    const r = await this.a.tenter(() => this.a.api<{ phrase: string; champs: Champs; service: string }>('traduire', 'POST', { phrase: texte.phrase, champs: valeurs(texte), recette: this.b.recette(), enrichir }));
+    this.traduit.set(action);
+    const r = await this.a.tenter(() => this.a.api<{ phrase: string; champs: Champs; service: string }>('traduire', 'POST', { phrase: texte.phrase, champs: valeurs(texte), recette: this.b.recette(), action }));
     this.traduit.set('');
     if (!r || this.b.texte() !== texte) return;      // un champ guidé a changé entre-temps : on garde sa version
     this.b.texte.set(relire(r.phrase, r.champs));
-    this.origine.set({ texte, service: r.service, enrichi: enrichir });
+    this.origine.set({ texte, service: r.service, action });
   }
   async lancer() {
     if (!this.valide() || this.occupe() || this.traduit()) return;

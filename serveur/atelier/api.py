@@ -332,7 +332,7 @@ class ATraduire(BaseModel):
     phrase: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=6000)]
     champs: dict[Champ, Annotated[str, Field(max_length=2000)]] = {}
     recette: Literal["zimage", "sdxl"] = "zimage"
-    enrichir: bool = False          # compléter ce que la phrase laisse ouvert, au lieu de seulement traduire
+    action: Literal["anglais", "francais", "enrichir"] = "anglais"      # enrichir : traduire en anglais et compléter ce qui est resté ouvert
 
 
 @app.post("/api/traduire", dependencies=Garde)
@@ -344,7 +344,7 @@ def traduire(x: ATraduire):
     if not acces:
         raise HTTPException(409, "Choisis un traducteur dans Réglages pour traduire." if service == "ollama" else f"Ajoute ta clé {traduction.NOMS[service]} dans Réglages pour traduire.")
     try:
-        return traduction.traduire(service, acces, x.phrase, x.champs, x.recette, x.enrichir)
+        return traduction.traduire(service, acces, x.phrase, x.champs, x.recette, x.action)
     except traduction.Indisponible as e:
         raise HTTPException(424, str(e)) from e
 

@@ -83,7 +83,7 @@ type Fiche = Omit<Machine, 'id' | 'prise' | 'a_rendre' | 'choisie' | 'ordre' | '
       @if (a.traduction(); as t) {
         <h2 id="traduction">Traduction</h2>
         <form class="fiche" (ngSubmit)="garderTraduction()">
-          <p class="aide">Le bouton « Traduire en anglais » envoie ta phrase au service choisi. Tes images ne sont jamais envoyées.</p>
+          <p class="aide">Les boutons de Créer envoient ta phrase au service choisi. Tes images ne sont jamais envoyées.</p>
           <label for="service">Traducteur</label>
           <select id="service" name="service" [ngModel]="service()" (ngModelChange)="service.set($event)">
             <option value="claude">Claude, adapté aux modèles d’image (conseillé)</option>

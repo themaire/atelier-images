@@ -367,17 +367,36 @@ def test_traduire_par_ollama(client, monkeypatch):
     client.put("/api/traduction", json={"service": "claude"})
 
 
+def test_traduire_en_francais(client, monkeypatch):
+    champs = {**dict.fromkeys(("cadre", "sujet", "action", "decor", "lumiere", "style"), ""), "sujet": "un renard"}
+    vus = faux_ollama(monkeypatch, reponse=json.dumps({"phrase": "un renard à contre-jour", "champs": champs}))
+    client.put("/api/traduction", json={"service": "ollama", "ollama": {"url": "http://h:11434", "modele": "petit"}})
+    r = client.post("/api/traduire", json={"phrase": "a backlit fox", "champs": {"sujet": "fox"}, "action": "francais"}).json()
+    assert r == {"phrase": "un renard à contre-jour", "champs": {"sujet": "un renard"}, "service": "Ollama"}
+    assert "into French" in vus[-1][2]["messages"][0]["content"]
+    cibles = []
+
+    def post(url, headers, json, timeout):
+        cibles.append(json["target"])
+        return traduction.httpx.Response(200, json={"data": {"translations": [{"translatedText": "x"}]}})
+    monkeypatch.setattr(traduction.httpx, "post", post)
+    client.put("/api/traduction", json={"service": "google", "cles": {"google": "k"}})
+    for a in ("francais", "anglais"): client.post("/api/traduire", json={"phrase": "a fox", "action": a})
+    assert cibles == ["fr", "en"] and client.post("/api/traduire", json={"phrase": "x", "action": "autre"}).status_code == 422
+    client.put("/api/traduction", json={"service": "claude", "cles": {"google": ""}})
+
+
 def test_enrichir(client, monkeypatch):
     champs = {**dict.fromkeys(("cadre", "sujet", "action", "decor", "lumiere", "style"), ""), "sujet": "a cat", "lumiere": "soft morning light"}
     vus = faux_ollama(monkeypatch, reponse=json.dumps({"phrase": "a cat, soft morning light", "champs": champs}))
     client.put("/api/traduction", json={"service": "ollama", "ollama": {"url": "http://h:11434", "modele": "petit"}})
-    r = client.post("/api/traduire", json={"phrase": "un chat", "enrichir": True}).json()
+    r = client.post("/api/traduire", json={"phrase": "un chat", "action": "enrichir"}).json()
     assert r["champs"] == {"sujet": "a cat", "lumiere": "soft morning light"}            # l'ajout se voit dans les champs
     enrichi = vus[-1][2]["messages"][0]["content"]
     client.post("/api/traduire", json={"phrase": "un chat"})
     assert "fill in only what they left open" in enrichi and "add no subject" in vus[-1][2]["messages"][0]["content"]
     client.put("/api/traduction", json={"service": "google", "cles": {"google": "k"}})
-    r = client.post("/api/traduire", json={"phrase": "un chat", "enrichir": True})
+    r = client.post("/api/traduire", json={"phrase": "un chat", "action": "enrichir"})
     assert r.status_code == 424 and "ne sait pas enrichir" in r.json()["detail"]
     client.put("/api/traduction", json={"service": "claude", "cles": {"google": ""}})
 

@@ -28,8 +28,9 @@ import { RouterLink } from '@angular/router';
         <li><strong>Ma bibliothèque</strong> : garde un style, une lumière ou une phrase entière, puis clique dessus pour les réutiliser.</li>
       </ul>
 
-      <h2 id="traduire">Traduire en anglais</h2>
-      <p>Les modèles comprennent mieux l’anglais. Écris en français, puis clique sur « Traduire en anglais ». « Revenir à ma phrase » annule la traduction.</p>
+      <h2 id="traduire">Traduire</h2>
+      <p>Les modèles comprennent mieux l’anglais. Écris en français, puis clique sur « En anglais ». « Revenir à ma phrase » annule la traduction.</p>
+      <p>« En français » fait l’inverse : pratique pour comprendre une phrase enrichie ou reprise d’une image, et la retoucher. Repasse ensuite « En anglais » avant de créer.</p>
       <p>Choisis d’abord ton traducteur dans <a routerLink="/reglages" fragment="traduction">Réglages</a> :</p>
       <dl>
         <dt>Claude</dt><dd>Adapté aux modèles d’image. Il demande une clé payante à l’usage.</dd>
@@ -39,7 +40,7 @@ import { RouterLink } from '@angular/router';
       <p>Seule ta phrase est envoyée, et seulement quand tu cliques. Relis la traduction avant de créer : un petit modèle peut se tromper.</p>
 
       <h2 id="enrichir">Enrichir une phrase courte</h2>
-      <p>« Enrichir » traduit ta phrase et complète ce que tu n’as pas dit : cadre, détails du décor, lumière, ambiance, style. Ce que tu as écrit doit rester. Pour garder la main sur chaque mot, utilise plutôt « Traduire en anglais ».</p>
+      <p>« Enrichir » traduit ta phrase et complète ce que tu n’as pas dit : cadre, détails du décor, lumière, ambiance, style. Ce que tu as écrit doit rester. Pour garder la main sur chaque mot, utilise plutôt « En anglais ».</p>
       <p>Les ajouts apparaissent dans la phrase guidée, où tu peux les changer un par un. « Revenir à ma phrase » annule tout. Le bouton marche avec Claude et Ollama, pas avec Google.</p>
 
       <h2 id="options">Les options de création</h2>

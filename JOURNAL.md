@@ -2,6 +2,11 @@
 
 Le plus récent en haut. Chaque entrée dit ce qui change pour l'utilisateur et ce qui reste à vérifier.
 
+## 24/12/2026
+
+### Traduire en français
+- Bouton « En français » dans Créer, pour comprendre et retoucher une phrase anglaise. « Traduire en anglais » devient « En anglais ». Avec Claude, Ollama ou Google, et retour en arrière d'un clic.
+
 ## 23/12/2026
 
 ### Le chatbot retrouve sa vitesse
