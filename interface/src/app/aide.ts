@@ -38,6 +38,10 @@ import { RouterLink } from '@angular/router';
       </dl>
       <p>Seule ta phrase est envoyée, et seulement quand tu cliques. Relis la traduction avant de créer : un petit modèle peut se tromper.</p>
 
+      <h2 id="enrichir">Enrichir une phrase courte</h2>
+      <p>« Enrichir » traduit ta phrase et complète ce que tu n’as pas dit : cadre, détails du décor, lumière, ambiance, style. Ce que tu as écrit doit rester. Pour garder la main sur chaque mot, utilise plutôt « Traduire en anglais ».</p>
+      <p>Les ajouts apparaissent dans la phrase guidée, où tu peux les changer un par un. « Revenir à ma phrase » annule tout. Le bouton marche avec Claude et Ollama, pas avec Google.</p>
+
       <h2 id="options">Les options de création</h2>
       <dl>
         <dt>Essai rapide</dt><dd>Une image plus petite, pour chercher. Refais-la en grand quand l’idée te plaît.</dd>
@@ -94,5 +98,5 @@ import { RouterLink } from '@angular/router';
   `,
 })
 export class Aide {
-  sommaire = [['debut', 'Ta première image'], ['phrase', 'Écrire une bonne phrase'], ['traduire', 'Traduire'], ['options', 'Options'], ['variantes', 'Explorer'], ['projets', 'Projets'], ['galerie', 'Galerie'], ['file', 'File'], ['cartes', 'Cartes'], ['soucis', 'En cas de souci']];
+  sommaire = [['debut', 'Ta première image'], ['phrase', 'Écrire une bonne phrase'], ['traduire', 'Traduire'], ['enrichir', 'Enrichir'], ['options', 'Options'], ['variantes', 'Explorer'], ['projets', 'Projets'], ['galerie', 'Galerie'], ['file', 'File'], ['cartes', 'Cartes'], ['soucis', 'En cas de souci']];
 }

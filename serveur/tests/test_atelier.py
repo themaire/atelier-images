@@ -367,6 +367,21 @@ def test_traduire_par_ollama(client, monkeypatch):
     client.put("/api/traduction", json={"service": "claude"})
 
 
+def test_enrichir(client, monkeypatch):
+    champs = {**dict.fromkeys(("cadre", "sujet", "action", "decor", "lumiere", "style"), ""), "sujet": "a cat", "lumiere": "soft morning light"}
+    vus = faux_ollama(monkeypatch, reponse=json.dumps({"phrase": "a cat, soft morning light", "champs": champs}))
+    client.put("/api/traduction", json={"service": "ollama", "ollama": {"url": "http://h:11434", "modele": "petit"}})
+    r = client.post("/api/traduire", json={"phrase": "un chat", "enrichir": True}).json()
+    assert r["champs"] == {"sujet": "a cat", "lumiere": "soft morning light"}            # l'ajout se voit dans les champs
+    enrichi = vus[-1][2]["messages"][0]["content"]
+    client.post("/api/traduire", json={"phrase": "un chat"})
+    assert "fill in only what they left open" in enrichi and "add no subject" in vus[-1][2]["messages"][0]["content"]
+    client.put("/api/traduction", json={"service": "google", "cles": {"google": "k"}})
+    r = client.post("/api/traduire", json={"phrase": "un chat", "enrichir": True})
+    assert r.status_code == 424 and "ne sait pas enrichir" in r.json()["detail"]
+    client.put("/api/traduction", json={"service": "claude", "cles": {"google": ""}})
+
+
 def test_ollama_absent_reste_clair():
     with pytest.raises(traduction.Indisponible, match="ne répond pas"): traduction.modeles_ollama("http://127.0.0.1:9")
 

@@ -4,6 +4,10 @@ Le plus récent en haut. Chaque entrée dit ce qui change pour l'utilisateur et 
 
 ## 23/12/2026
 
+### Bouton « Enrichir »
+- À côté de « Traduire en anglais » : traduit et complète une phrase courte (cadre, décor, lumière, style), sans changer ce qui est écrit. Les ajouts se voient dans la phrase guidée et s'annulent d'un clic. Avec Claude ou Ollama.
+- Mesuré : 4 à 5 s avec Gemma 26b chargé sur la carte du serveur, environ 3 minutes avec Gemma 12b sur un Raspberry Pi. La limite d'attente d'Ollama passe de 3 à 5 minutes.
+
 ### Traduire avec Ollama
 - Troisième traducteur dans Réglages : un modèle Ollama sur sa propre machine, sans clé. L'adresse, le modèle et l'usage de la carte se choisissent.
 - Par défaut le modèle travaille sur le processeur, pour laisser la carte aux images. Un modèle déjà chargé est utilisé tel quel.
