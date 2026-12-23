@@ -17,7 +17,7 @@ from datetime import datetime
 from typing import Annotated, Literal
 from urllib.parse import unquote
 
-from fastapi import Depends, FastAPI, HTTPException, Request, Response
+from fastapi import Depends, FastAPI, HTTPException, Query, Request, Response
 from fastapi.concurrency import run_in_threadpool
 from fastapi.responses import FileResponse, JSONResponse
 from PIL import Image, ImageOps
@@ -512,10 +512,29 @@ def supprimer_image(i: int):
         im = trouver(b, "images", i)
         if not im["corbeille"]:
             raise HTTPException(409, "Mets d'abord l'image à la corbeille")
-        b.execute("DELETE FROM images WHERE id=?", (i,))
-    for f in (im["fichier"], im["vignette"]):
-        (IMAGES / f).unlink(missing_ok=True)
+        fichiers = oublier(b, [im])
+    effacer(fichiers)
     return {"ok": True}
+
+
+def oublier(b, images):
+    """Retire des images de la base. Leurs liens partent aussi : SQLite peut redonner leur numéro à une autre image."""
+    for im in images:
+        b.execute("DELETE FROM images WHERE id=?", (im["id"],))
+        for t, k in (("images", "parent_id"), ("travaux", "parent_id"), ("travaux", "image_id")):
+            b.execute(f"UPDATE {t} SET {k}=NULL WHERE {k}=?", (im["id"],))
+    return [f for im in images for f in (im["fichier"], im["vignette"])]
+
+
+def effacer(fichiers):
+    """À appeler une fois la base enregistrée. Rend les fichiers restés sur le disque."""
+    restes = []
+    for f in fichiers:
+        try:
+            (IMAGES / f).unlink(missing_ok=True)
+        except OSError:         # ouvert dans un autre programme, sous Windows
+            restes.append(f)
+    return restes
 
 
 @app.get("/api/images/{i}/{quoi}", dependencies=Garde)
@@ -559,7 +578,7 @@ class Projet(BaseModel):
 @app.get("/api/projets", dependencies=Garde)
 def lire_projets():
     with ouvrir() as b:
-        return [{**dict(p), "apercu": [adresse(*x)["vignette"] for x in json.loads(p["apercu"])]} for p in b.execute("""SELECT p.*, count(i.id) images,
+        return [{**dict(p), "apercu": [adresse(*x)["vignette"] for x in json.loads(p["apercu"])]} for p in b.execute("""SELECT p.*, count(i.id) images, (SELECT count(*) FROM images WHERE projet_id=p.id) total,
                 (SELECT json_group_array(json_array(id, fichier)) FROM (SELECT id, fichier FROM images WHERE projet_id=p.id AND corbeille=0 ORDER BY id DESC LIMIT 4)) apercu
                 FROM projets p
                 LEFT JOIN images i ON i.projet_id=p.id AND i.corbeille=0 GROUP BY p.id ORDER BY p.nom COLLATE NOCASE""")]
@@ -580,12 +599,23 @@ def renommer_projet(i: int, x: Projet):
 
 
 @app.delete("/api/projets/{i}", dependencies=Garde)
-def supprimer_projet(i: int):
-    """Les images restent dans la galerie, sans projet."""
+def supprimer_projet(i: int, effacer_images: int | None = Query(None, ge=0)):
+    """Sans précision, les images restent dans la galerie, sans projet.
+
+    Avec effacer_images, elles sont effacées du disque. C'est le nombre annoncé à l'utilisateur : s'il a changé, rien n'est effacé."""
+    fichiers = []
     with ouvrir() as b:
+        b.execute("BEGIN IMMEDIATE")        # aucune image ne doit arriver entre le compte et l'effacement
         trouver(b, "projets", i)
+        if effacer_images is not None:
+            if b.execute("SELECT 1 FROM travaux WHERE projet_id=? AND statut IN ('attente','envoye','calcul')", (i,)).fetchone():
+                raise HTTPException(409, "Des images de ce projet sont encore dans la file. Attends la fin ou annule-les.")
+            images = b.execute("SELECT id, fichier, vignette FROM images WHERE projet_id=?", (i,)).fetchall()
+            if len(images) != effacer_images:
+                raise HTTPException(409, f"Ce projet contient maintenant {len(images)} images. Rien n'a été effacé : vérifie, puis recommence.")
+            fichiers = oublier(b, images)
         b.execute("DELETE FROM projets WHERE id=?", (i,))
-    return {"ok": True}
+    return {"ok": True, "restes": effacer(fichiers)}
 
 
 POIDS_MAX = 40 * 2**20

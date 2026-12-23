@@ -4,8 +4,14 @@ Le plus récent en haut. Chaque entrée dit ce qui change pour l'utilisateur et 
 
 ## 24/12/2026
 
+### Supprimer un projet avec ses images
+- Dans un projet, « Modifier » propose « Supprimer le projet et ses images » : les fichiers sont effacés du disque, corbeille du projet comprise. Le nombre d'images est annoncé et une confirmation demandée. Si ce nombre a changé, ou si un travail du projet est encore dans la file, rien n'est effacé.
+
 ### Traduire en français
 - Bouton « En français » dans Créer, pour comprendre et retoucher une phrase anglaise. « Traduire en anglais » devient « En anglais ». Avec Claude, Ollama ou Google, et retour en arrière d'un clic.
+
+### Retour de Gemma vérifié
+- Suite complète observée en vrai : images, traduction sur le processeur, carte rendue, puis Gemma de nouveau à 95 % sur la carte 12 secondes après.
 
 ## 23/12/2026
 

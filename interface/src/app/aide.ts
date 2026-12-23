@@ -62,12 +62,16 @@ import { RouterLink } from '@angular/router';
 
       <h2 id="projets">Projets et images d’exemple</h2>
       <p>Un <a routerLink="/projets">projet</a> réunit tes images d’exemple et celles que tu crées. Dépose tes fichiers JPEG, PNG ou WebP dans sa page, 40 Mo au maximum chacun. Elles servent à t’inspirer : elles ne guident pas le calcul.</p>
-      <p>Supprimer un projet n’efface aucune image. Elles restent dans la galerie.</p>
+      <p>Dans un projet, « Modifier » propose deux suppressions :</p>
+      <ul>
+        <li><strong>Supprimer le projet</strong> : les images restent dans la galerie.</li>
+        <li><strong>Supprimer le projet et ses images</strong> : tout est effacé du disque pour toujours, images d’exemple, favoris et corbeille du projet compris. Le nombre d’images est annoncé avant. Exporte le projet d’abord si tu veux une copie.</li>
+      </ul>
 
       <h2 id="galerie">Retrouver et garder</h2>
       <ul>
         <li>La <a routerLink="/galerie">galerie</a> se cherche par mot de la phrase, étiquette ou graine.</li>
-        <li>La corbeille garde les images jusqu’à ce que tu les supprimes définitivement, une par une.</li>
+        <li>La corbeille garde les images jusqu’à ce que tu les supprimes définitivement, une par une ou avec leur projet.</li>
         <li>« Exporter » télécharge les images dans un fichier zip, avec leurs recettes.</li>
       </ul>
 

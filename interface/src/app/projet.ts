@@ -19,7 +19,16 @@ import { Brouillon } from './brouillon';
         <form class="fiche etroite" (ngSubmit)="renommer(p.id)">
           <label for="nom">Nom du projet</label><input id="nom" name="nom" [(ngModel)]="nom" maxlength="120" required>
           <div class="actions"><button class="principal" [disabled]="!nom.trim()">Renommer</button>
-            <button type="button" class="danger" (click)="supprimer(p.id)">{{ sur() ? 'Confirmer : les images restent en galerie' : 'Supprimer le projet' }}</button></div>
+            <button type="button" class="danger" (click)="supprimer(p.id)">{{ sur() ? 'Confirmer : les images restent en galerie' : 'Supprimer le projet' }}</button>
+            @if (p.total) { <button type="button" class="danger" (click)="demander(p.id)" [disabled]="!!aEffacer()">Supprimer le projet et ses images</button> }</div>
+          @if (aEffacer(); as n) {
+            <div class="bandeau grave" role="alert">
+              <p><strong>{{ n > 1 ? n + ' images seront effacées' : '1 image sera effacée' }} du disque, pour toujours.</strong>
+                Cela comprend tes images d’exemple, tes favoris et la corbeille de ce projet. Pour en garder une copie, clique d’abord sur « Exporter » : la corbeille n’y est pas.</p>
+              <div class="actions"><button type="button" (click)="aEffacer.set(0)">Ne rien effacer</button>
+                <button type="button" class="danger" (click)="toutEffacer(p.id, n)" [disabled]="efface()">{{ efface() ? 'Effacement…' : 'Effacer définitivement' }}</button></div>
+            </div>
+          }
         </form>
       }
 
@@ -52,7 +61,7 @@ export class PageProjet {
   exemples = signal<Image[]>([]); creees = signal<Image[]>([]);
   envoi = signal<{ fait: number; total: number } | null>(null);
   erreurs = signal<string[]>([]);
-  survol = signal(false); reglages = signal(false); sur = signal(false);
+  survol = signal(false); reglages = signal(false); sur = signal(false); aEffacer = signal(0); efface = signal(false);
   nom = '';
 
   constructor() {
@@ -81,11 +90,25 @@ export class PageProjet {
   async renommer(id: number) {
     if (await this.a.tenter(() => this.a.api('projets/' + id, 'PATCH', { nom: this.nom }), 'Projet renommé')) { this.reglages.set(false); this.a.rafraichirProjets(); }
   }
+  async demander(id: number) {
+    await this.a.rafraichirProjets();                     // le nombre annoncé doit être le vrai
+    this.sur.set(false); this.aEffacer.set(this.projet()?.total ?? 0);
+  }
+  async toutEffacer(id: number, n: number) {
+    this.efface.set(true);
+    const r = await this.a.tenter(() => this.a.api<{ restes: string[] }>(`projets/${id}?effacer_images=${n}`, 'DELETE'));
+    this.efface.set(false); this.aEffacer.set(0);
+    if (!r) { this.a.rafraichirProjets(); return; }
+    if (r.restes.length) this.a.dire(`Projet supprimé, mais ${r.restes.length} fichiers sont restés sur le disque`, true);
+    else this.a.dire('Projet et images effacés');
+    await this.partir(id); this.a.rafraichirImages();
+  }
+  private async partir(id: number) {
+    if (this.b.projet() === id) this.b.projet.set(null);
+    await this.a.rafraichirProjets(); this.routeur.navigateByUrl('/projets');
+  }
   async supprimer(id: number) {
     if (!this.sur()) { this.sur.set(true); return; }
-    if (await this.a.tenter(() => this.a.api('projets/' + id, 'DELETE'), 'Projet supprimé')) {
-      if (this.b.projet() === id) this.b.projet.set(null);
-      await this.a.rafraichirProjets(); this.routeur.navigateByUrl('/projets');
-    }
+    if (await this.a.tenter(() => this.a.api('projets/' + id, 'DELETE'), 'Projet supprimé')) await this.partir(id);
   }
 }

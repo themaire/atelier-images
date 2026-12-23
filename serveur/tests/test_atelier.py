@@ -284,6 +284,29 @@ def test_importer_ses_images_dans_un_projet(client):
     assert client.get("/api/images").json()[0]["projet_id"] is None
 
 
+def test_supprimer_un_projet_et_ses_images(client):
+    p, q = (client.post("/api/projets", json={"nom": n}).json()["id"] for n in ("a", "b"))
+    ims = [client.post(f"/api/projets/{p}/images", content=photo()).json() for _ in range(2)]
+    autre = client.post(f"/api/projets/{q}/images", content=photo()).json()
+    client.patch(f"/api/images/{ims[0]['id']}", json={"corbeille": True})
+    with base.ouvrir() as b:
+        base.modifier(b, "images", autre["id"], {"parent_id": ims[1]["id"]})
+        noms = {k: [r[0] for r in b.execute("SELECT fichier FROM images WHERE projet_id=? UNION ALL SELECT vignette FROM images WHERE projet_id=?", (k, k))] for k in (p, q)}
+        t = base.ajouter(b, "travaux", {"phrase": "x", "recette": "zimage", "largeur": 8, "hauteur": 8, "graine": 1, "projet_id": p})
+    la = lambda k: [(base.IMAGES / f).is_file() for f in noms[k]]
+    projet = next(x for x in client.get("/api/projets").json() if x["id"] == p)
+    assert (projet["images"], projet["total"]) == (1, 2)                                     # la corbeille est annoncée aussi
+    r = client.delete(f"/api/projets/{p}?effacer_images=2")
+    assert r.status_code == 409 and "file" in r.json()["detail"]
+    with base.ouvrir() as b: b.execute("DELETE FROM travaux WHERE id=?", (t,))
+    r = client.delete(f"/api/projets/{p}?effacer_images=1")
+    assert r.status_code == 409 and "Rien n'a été effacé" in r.json()["detail"] and all(la(p))
+    assert client.delete(f"/api/projets/{p}?effacer_images=2").json() == {"ok": True, "restes": []}
+    assert not any(la(p)) and all(la(q))                                                     # l'autre projet est intact
+    reste = client.get("/api/images").json()
+    assert [(x["id"], x["parent_id"]) for x in reste] == [(autre["id"], None)]
+
+
 def test_un_numero_reutilise_change_d_adresse(client):
     p = client.post("/api/projets", json={"nom": "x"}).json()["id"]
     a = client.post(f"/api/projets/{p}/images", content=photo()).json()
