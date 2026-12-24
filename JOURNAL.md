@@ -4,6 +4,9 @@ Le plus récent en haut. Chaque entrée dit ce qui change pour l'utilisateur et 
 
 ## 24/12/2026
 
+### Zoomer dans une image
+- Un clic sur l'image ouverte l'agrandit dans la page, à sa taille réelle ou au double si elle est petite. Le curseur suffit pour s'y déplacer. Un deuxième clic ou Échap la remet à la taille de la vue. Elle ne s'ouvre plus dans un nouvel onglet.
+
 ### Passer d'une image à l'autre
 - Sur la page d'une image, un bouton de chaque côté et les flèches gauche et droite du clavier. On reste dans la liste d'où l'on vient (galerie filtrée, projet, mur de Créer), et la suite se charge toute seule. « Précédent » du navigateur ramène à cette page.
 

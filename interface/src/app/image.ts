@@ -7,16 +7,19 @@ import { Icone } from './icone';
 
 @Component({
   selector: 'app-image',
-  host: { '(document:keydown)': 'touche($event)' },
+  host: { '(document:keydown)': 'touche($event)', '(window:resize)': 'zoom.set(null)' },
   imports: [FormsModule, RouterLink, Icone],
   template: `
     @if (i(); as i) {
       <div class="vue">
         <div class="visionneuse">
         <button type="button" class="icone" (click)="aller(-1)" [disabled]="!precedente()" title="Image précédente (flèche gauche)" aria-label="Image précédente"><app-icone nom="gauche" /></button>
-        <a class="grande" [href]="i.src.fichier" target="_blank" title="Ouvrir en taille réelle">
-          <img [src]="i.src.fichier" [alt]="i.phrase" [width]="i.largeur" [height]="i.hauteur">
-        </a>
+        <div class="grande" #vue [class.zoom]="zoom()" [style.height.px]="zoom()?.cadre" role="button" tabindex="0" [attr.aria-pressed]="!!zoom()"
+          [attr.aria-label]="zoom() ? 'Revenir à la taille de la vue' : 'Agrandir l’image'"
+          (pointerdown)="depart = [$event.clientX, $event.clientY]" (pointermove)="deplacer($event, vue)" (click)="zoomer($event, vue, photo, i)" (keydown.enter)="zoomer($event, vue, photo, i)">
+          <img #photo [src]="i.src.fichier" [alt]="i.phrase" [width]="i.largeur" [height]="i.hauteur" draggable="false"
+            [style.width.px]="zoom()?.l" [style.height.px]="zoom()?.h" [style.transform]="zoom() ? 'translate(' + place().x + 'px,' + place().y + 'px)' : null">
+        </div>
         <button type="button" class="icone" (click)="aller(1)" [disabled]="!suivante()" title="Image suivante (flèche droite)" aria-label="Image suivante"><app-icone nom="droite" /></button>
         </div>
         <aside>
@@ -107,7 +110,32 @@ export class VueImage {
     // Une seule étape dans l'historique : « Précédent » ramène à la galerie.
     if (x) this.routeur.navigate(['/image', x.id], { replaceUrl: true });
   }
+  /** Agrandissement en cours : taille de l'image et hauteur du cadre, en pixels. */
+  zoom = signal<{ l: number; h: number; cadre: number } | null>(null);
+  place = signal({ x: 0, y: 0 });
+  depart = [0, 0];
+  zoomer(e: Event, vue: HTMLElement, photo: HTMLElement, i: Image) {
+    const p = e instanceof MouseEvent ? [e.clientX, e.clientY] : null;
+    // Au doigt, faire glisser l'image ne doit pas la refermer.
+    if (p && Math.hypot(p[0] - this.depart[0], p[1] - this.depart[1]) > 10) return;
+    if (this.zoom()) { this.zoom.set(null); return; }
+    if (p && e.target !== photo) return;
+    const r = photo.getBoundingClientRect(), v = vue.getBoundingClientRect();
+    if (!r.width) return;
+    const f = Math.max(2, i.largeur / r.width);       // taille réelle, ou le double si l'image est petite
+    this.zoom.set({ l: r.width * f, h: r.height * f, cadre: v.height });
+    this.viser(v, p?.[0] ?? v.left + v.width / 2, p?.[1] ?? v.top + v.height / 2);
+  }
+  deplacer(e: PointerEvent, vue: HTMLElement) { if (this.zoom()) this.viser(vue.getBoundingClientRect(), e.clientX, e.clientY); }
+  /** Le curseur au bord du cadre montre le bord de l'image. Une petite marge évite de devoir viser le dernier pixel. */
+  private viser(v: DOMRect, x: number, y: number) {
+    const z = this.zoom()!;
+    const axe = (part: number, cadre: number, image: number) => (cadre - image) * (image > cadre ? Math.min(1, Math.max(0, (part - 0.08) / 0.84)) : 0.5);
+    this.place.set({ x: axe((x - v.left) / v.width, v.width, z.l), y: axe((y - v.top) / v.height, v.height, z.h) });
+  }
+
   touche(e: KeyboardEvent) {
+    if (e.key === 'Escape') this.zoom.set(null);
     const sens = e.key === 'ArrowLeft' ? -1 : e.key === 'ArrowRight' ? 1 : 0;
     if (!sens || e.altKey || e.ctrlKey || e.metaKey || e.shiftKey || (e.target as HTMLElement).closest?.('input, select, textarea')) return;
     e.preventDefault();
@@ -133,7 +161,7 @@ export class VueImage {
   async charger(id: string) {
     if (String(this.i()?.id) !== id) {
       this.i.set(this.a.parcours().images.find(x => String(x.id) === id) ?? null);      // affichée tout de suite, complétée ensuite
-      this.sur.set(false); this.absente.set(false);
+      this.sur.set(false); this.absente.set(false); this.zoom.set(null);
     }
     try { const x = await this.a.api<Image>('images/' + encodeURIComponent(id)); if (this.id() === id) { this.i.set(x); this.entourer(x); } }
     catch { if (this.id() === id && !this.i()?.ascendants) { this.i.set(null); this.absente.set(true); } }

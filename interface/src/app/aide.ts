@@ -83,6 +83,7 @@ import { RouterLink } from '@angular/router';
       <ul>
         <li>La <a routerLink="/galerie">galerie</a> se cherche par mot de la phrase, étiquette ou graine.</li>
         <li><strong>Passer d’une image à l’autre</strong> : ouvre une image, puis utilise les boutons de chaque côté ou les flèches gauche et droite du clavier. Tu restes dans la liste d’où tu viens : recherche, projet, favoris ou corbeille. Pendant que tu écris dans une case, les flèches y déplacent le curseur.</li>
+        <li><strong>Zoomer</strong> : clique sur l’image ouverte. Déplace le curseur, sans cliquer, pour parcourir l’image. Un deuxième clic, ou la touche Échap, la remet à la taille de la vue.</li>
         <li>La corbeille garde les images jusqu’à ce que tu les supprimes définitivement, une par une ou avec leur projet.</li>
         <li>« Exporter » télécharge les images dans un fichier zip, avec leurs recettes.</li>
       </ul>
