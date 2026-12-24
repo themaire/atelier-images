@@ -1,10 +1,24 @@
 # L'Atelier
 
-Application web pour créer des images avec l'IA, sur ses propres machines. On décrit une image, l'Atelier la fait calculer par ComfyUI sur ce PC ou sur un serveur joint en SSH, puis la range avec sa recette complète pour pouvoir la refaire ou la faire évoluer.
+**Tes images, tes machines, ta carte graphique.** Écris une phrase en français, ajoute une photo d'exemple si tu veux, et l'Atelier crée l'image chez toi, sans abonnement.
 
-![L'écran Créer : la phrase et ses réglages à gauche, les dernières images à droite](img/creer.webp)
+`Angular` · `FastAPI` · `SQLite` · `ComfyUI` · `Ollama` · `SSH` · [licence MIT](LICENSE)
 
-*L'écran **Créer**. À gauche, la phrase, les boutons pour l'enrichir ou la traduire, le format, le modèle et la carte. À droite, le mur des dernières images. En bas du menu, la carte utilisée et son état.*
+![Créer avec des images d'exemple : une bibliothèque, une forêt au soleil couchant et une théière](img/exemples.webp)
+
+*Guider avec des **images d'exemple**. La phrase dit ce qu'on prend de chacune : la théière de l'image 3, sur la table de la bibliothèque de l'image 1, avec la lumière de l'image 2. Le résultat est en haut, au milieu du mur : 27 secondes de calcul sur une carte de 16 Go.*
+
+## Pourquoi ce projet ?
+
+> « Pourquoi tu l'as fait, ça existe déjà ? »
+>
+> **Pour apprendre à le faire.**
+
+Des outils comme InvokeAI ou SwarmUI existent, et ils sont très bons. Mais utiliser un outil et comprendre comment il marche, ce n'est pas pareil.
+
+Il y avait aussi un vrai besoin : ma carte graphique est partagée avec un chatbot. Il me fallait un outil qui sache la prendre, laisser passer les calculs des autres, puis la rendre comme il l'a trouvée.
+
+Projet imaginé, dirigé et testé par moi, codé avec Claude Code.
 
 ## Ce qu'on peut faire
 
@@ -12,13 +26,14 @@ Application web pour créer des images avec l'IA, sur ses propres machines. On d
 - **Écrire en français** : la phrase est traduite en anglais, ou enrichie si elle est courte. Avec Ollama, elle ne quitte pas ses propres machines. Claude et Google sont aussi proposés, avec une clé.
 - **Guider avec des images** : une à trois images d'exemple et une phrase, comme « la pièce de l'image 1 avec la lumière de l'image 2 ».
 - **Explorer** : quatre « cousines » d'une image, reprise avec la même graine, arbre généalogique.
+- **Regarder de près** : zoom d'un clic, et flèches du clavier pour passer d'une image à l'autre.
 - **Ranger** : projets, images d'exemple personnelles, favoris, étiquettes, recherche, export en zip.
 - **Partager la carte graphique** : l'Atelier reconnaît ses calculs, laisse passer ceux des autres programmes, prend et rend la carte, et y remet les modèles Ollama ensuite.
 - **Calculer la nuit** : les travaux choisis attendent l'heure réglée.
 
-![Créer avec des images d'exemple : une bibliothèque, une forêt au soleil couchant et une théière](img/exemples.webp)
+![L'écran Créer : la phrase et ses réglages à gauche, les dernières images à droite](img/creer.webp)
 
-*Guider avec des **images d'exemple**. La phrase dit ce qu'on prend de chacune : la théière de l'image 3, sur la table de la bibliothèque de l'image 1, avec la lumière de l'image 2. Le résultat est en haut, au milieu du mur : 27 secondes de calcul sur une carte de 16 Go.*
+*L'écran **Créer**. À gauche, la phrase, les boutons pour l'enrichir ou la traduire, le format, le modèle et la carte. À droite, le mur des dernières images. En bas du menu, la carte utilisée et son état.*
 
 ![La galerie : les images créées, avec recherche, projets, favoris et corbeille](img/galerie.webp)
 
