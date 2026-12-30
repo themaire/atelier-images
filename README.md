@@ -22,7 +22,7 @@ Projet imaginé, dirigé et testé par moi, codé avec Claude Code.
 
 ## Ce qu'on peut faire
 
-- **Décrire une image** librement ou champ par champ : cadre, sujet, action, décor, lumière, style.
+- **Écrire sa phrase** librement ou champ par champ : cadre, sujet, action, décor, lumière, style.
 - **Écrire en français** : la phrase est traduite en anglais, ou enrichie si elle est courte. Avec Ollama, elle ne quitte pas ses propres machines. Claude et Google sont aussi proposés, avec une clé.
 - **Guider avec des images** : une à trois images d'exemple et une phrase, comme « la pièce de l'image 1 avec la lumière de l'image 2 ».
 - **Décrire une image existante** : un modèle Ollama qui voit en tire une phrase à retoucher, sans que l'image quitte ses propres machines.
@@ -31,6 +31,7 @@ Projet imaginé, dirigé et testé par moi, codé avec Claude Code.
 - **Ranger** : projets, images d'exemple personnelles, favoris, étiquettes, recherche, export en zip.
 - **Partager la carte graphique** : l'Atelier reconnaît ses calculs, laisse passer ceux des autres programmes, prend et rend la carte, et y remet les modèles Ollama ensuite.
 - **Calculer la nuit** : les travaux choisis attendent l'heure réglée.
+- **Demander à un agent** : Hermes crée des images depuis une conversation, avec une clé qui ne lui montre que les siennes. [Le brancher](#brancher-un-agent-hermes).
 
 ![L'écran Créer : la phrase et ses réglages à gauche, les dernières images à droite](img/creer.webp)
 
@@ -46,8 +47,9 @@ Le mode d'emploi complet est dans l'application, page **Aide**. L'historique des
 
 ```
 navigateur ── interface (Angular) ── API (FastAPI) ── base SQLite ── ouvrier ──┬── ComfyUI sur ce PC
-                                        │                                      └── ComfyUI sur le serveur, par tunnel SSH
-                                        └── Ollama, Claude ou Google (traduire, enrichir)
+agent (Hermes), avec sa clé ────────────┤                                      └── ComfyUI sur le serveur, par tunnel SSH
+                                        ├── Ollama, Claude ou Google (traduire, enrichir)
+                                        └── Ollama seulement (décrire une image)
 ```
 
 | Modèle d'image | Pour quoi | Carte |
@@ -117,6 +119,8 @@ Un agent peut demander des images à ta place : « fais-moi un phare sous la nei
 | Prendre la carte si elle est éteinte | Supprimer, régler, rendre la carte |
 | Suivre ses demandes et recevoir ses images | Utiliser des images d'exemple |
 
+Ses images portent son badge sur les miniatures et l'étiquette « hermes », à taper dans la recherche de la galerie pour les retrouver. Leur page indique « Auteur : Hermes ».
+
 Un autre agent peut s'en servir avec l'en-tête `Authorization: Bearer LA_CLE` :
 
 | Adresse | Rôle |
@@ -135,7 +139,8 @@ Sans HTTPS, la clé circule en clair : à garder sur un réseau de confiance.
 | `serveur/atelier/api.py` | API, seule à répondre au navigateur |
 | `serveur/atelier/ouvrier.py` | un fil par machine : tunnel, envoi, suivi, rangement |
 | `serveur/atelier/recettes.py` | graphes ComfyUI, repris du skill images-comfyui |
-| `serveur/atelier/traduction.py` | traduction et enrichissement de la phrase, par Claude, Ollama ou Google |
+| `serveur/atelier/traduction.py` | traduction et enrichissement de la phrase, par Claude, Ollama ou Google ; description d'image, par Ollama |
+| `docker/` | images Docker, et gardien de la clé SSH |
 | `agents/hermes/` | skill à donner à Hermes |
 | `interface/src/app/` | un fichier par écran : créer, galerie, projets, file, réglages, aide |
 | `interface/src/app/phrase.ts` | lien entre la phrase libre et les champs guidés |
