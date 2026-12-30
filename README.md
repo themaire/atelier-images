@@ -70,7 +70,7 @@ ComfyUI n'est pas recopié : l'Atelier utilise `C:\ComfyUI` et le serveur, repri
 
 ## Avec Docker, sur la machine de destination
 
-Prévu pour l'installation finale, mais pas encore essayé.
+Essayé sur Ubuntu avec Docker 29, sans carte sur place. La machine a déjà un site sur le port 80 ? Change `ATELIER_ECOUTE`, `ATELIER_PORT_HTTP` et `ATELIER_PORT_HTTPS` dans `.env`.
 
 ```bash
 cp .env.exemple .env            # choisir le mot de passe
