@@ -40,12 +40,12 @@ import { Brouillon } from './brouillon';
       </label>
       @for (e of erreurs(); track $index) { <p class="alerte" role="alert">{{ e }}</p> }
       <div class="mur large">
-        @for (i of exemples(); track i.id) { <a class="tuile" (click)="a.parcours.set({ images: exemples(), suite: null })" [routerLink]="['/image', i.id]" [style.aspect-ratio]="i.largeur + '/' + i.hauteur"><img [src]="i.src.vignette" [alt]="i.phrase" loading="lazy">@if (i.auteur) { <img class="badge" src="/hermes/badge.png" width="36" height="36" alt="Demandée par Hermes" title="Demandée par Hermes"> }</a> }
+        @for (i of exemples(); track i.id) { <a class="tuile" (click)="a.parcours.set({ images: exemples(), suite: null })" [routerLink]="['/image', i.id]" [style.aspect-ratio]="i.largeur + '/' + i.hauteur"><img [src]="i.src.vignette" [alt]="i.phrase" loading="lazy">@if (i.auteur) { <img class="badge" src="/hermes/badge.png" width="36" height="36" alt="Demandée par Hermes" title="Demandée par Hermes"> }@if (i.duree) { <span class="clip">Clip, {{ i.duree }} s</span> }</a> }
       </div>
 
       <h2>Créées ici</h2>
       <div class="mur large">
-        @for (i of creees(); track i.id) { <a class="tuile" (click)="a.parcours.set({ images: creees(), suite: null })" [routerLink]="['/image', i.id]" [style.aspect-ratio]="i.largeur + '/' + i.hauteur"><img [src]="i.src.vignette" [alt]="i.phrase" loading="lazy">@if (i.auteur) { <img class="badge" src="/hermes/badge.png" width="36" height="36" alt="Demandée par Hermes" title="Demandée par Hermes"> }</a> }
+        @for (i of creees(); track i.id) { <a class="tuile" (click)="a.parcours.set({ images: creees(), suite: null })" [routerLink]="['/image', i.id]" [style.aspect-ratio]="i.largeur + '/' + i.hauteur"><img [src]="i.src.vignette" [alt]="i.phrase" loading="lazy">@if (i.auteur) { <img class="badge" src="/hermes/badge.png" width="36" height="36" alt="Demandée par Hermes" title="Demandée par Hermes"> }@if (i.duree) { <span class="clip">Clip, {{ i.duree }} s</span> }</a> }
       </div>
       @if (!creees().length) { <p class="aide">Rien pour l’instant. « Créer dans ce projet » range l’image ici dès qu’elle est prête.</p> }
       @if (creees().length === 200 || exemples().length === 200) { <p class="aide">Les 200 plus récentes sont affichées. La galerie montre la suite.</p> }

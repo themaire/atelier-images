@@ -15,7 +15,7 @@ import { CarteEteinte } from './carte-eteinte';
       @for (t of a.file().actifs; track t.id) {
         <li>
           <div class="etat"><strong>{{ statut(t) }}</strong><small>{{ temps(t) }}</small></div>
-          <div class="quoi"><p>{{ t.phrase }}</p><small>{{ a.recette(t.recette)?.nom }} · {{ t.largeur }} × {{ t.hauteur }} · graine {{ t.graine }} · {{ a.nomMachine(t.carte ?? null) }}</small>
+          <div class="quoi"><p>{{ t.phrase }}</p><small>{{ a.recette(t.recette)?.nom }}{{ t.duree ? ', clip de ' + t.duree + ' s' : '' }} · {{ t.largeur }} × {{ t.hauteur }} · graine {{ t.graine }} · {{ a.nomMachine(t.carte ?? null) }}</small>
             @if (t.statut === 'calcul' && t.estimation_s) { <progress [value]="part(t)" max="1" aria-label="Avancement estimé"></progress> }
             @if (t.statut === 'envoye' && devant(t); as n) { <small>Attend la fin de {{ n }} {{ n > 1 ? 'calculs' : 'calcul' }} d’un autre programme.</small> }
             @if (t.statut === 'attente' && !a.possede(t.carte, t.recette)) { <small class="alerte">{{ a.nomMachine(t.carte ?? null) }} n’a pas {{ a.recette(t.recette)?.nom }} : ce travail ne partira pas. Change de carte, ou de modèle.</small> }

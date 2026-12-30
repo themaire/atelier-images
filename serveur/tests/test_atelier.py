@@ -583,6 +583,52 @@ def test_un_modele_libre_marche_avec_ou_sans_exemples(poste):
     assert {x["id"]: x["recette"] for x in c.get("/api/file").json()["actifs"]} == {sans: "zimage", avec: "qwen21"}
 
 
+def test_animer_une_image(poste, monkeypatch):
+    c, _, fil = poste
+    e = exemple(c)
+    M = {"mouvement": "The flames flicker. Static camera.", "duree": 3}
+    assert c.post(f"/api/images/{e}/animer", json={**M, "duree": 4}).status_code == 422
+    assert c.post("/api/images/9999/animer", json=M).status_code == 404
+    i, j = c.post(f"/api/images/{e}/animer", json={**M, "nombre": 2}).json()["ids"]
+    with base.ouvrir() as b:
+        t = b.execute("SELECT * FROM travaux WHERE id=?", (i,)).fetchone()
+    assert (t["recette"], t["duree"], json.loads(t["exemples"]), t["parent_id"], t["lien"]) == ("wan", 3, [e], e, "animation")
+    assert t["largeur"] % 32 == t["hauteur"] % 32 == 0
+    g = recettes.wan({**dict(t), "fichiers": ["a.png"]})
+    assert g["8"]["inputs"]["length"] == 73 and all(v[0] in g for x in g.values() for v in x["inputs"].values() if isinstance(v, list))
+
+    # rangement : la vidéo est gardée, sa première image sert de vignette
+    f = io.BytesIO(); Image.new("RGB", (t["largeur"], t["hauteur"]), "red").save(f, "PNG")
+    video = b"\0\0\0\x20ftypisom" + b"\0" * 50
+    monkeypatch.setattr(fil.c, "telecharger", lambda x: video if x["filename"].endswith(".mp4") else f.getvalue())
+    h = lambda *noms: {"status": {"messages": [["execution_start", {"timestamp": 1000}], ["execution_success", {"timestamp": 301000}]]}, "outputs": {str(k): {"images": [{"filename": x}]} for k, x in enumerate(noms)}}
+    with pytest.raises(machine.Refus): fil.ranger(t, h("a.png"))
+    fil.ranger(t, h("v.mp4", "a.png"))
+    k = c.get("/api/images").json()[0]
+    assert (k["duree"], k["recette"], k["largeur"]) == (3, "wan", t["largeur"])
+    r = c.get(k["src"]["fichier"], headers={"Range": "bytes=4-7"})
+    assert (r.status_code, r.content, r.headers["content-type"]) == (206, b"ftyp", "video/mp4")
+    assert c.get(k["src"]["vignette"]).content[8:12] == b"WEBP"
+
+    # la durée estimée suit celle du clip
+    assert c.get("/api/file").json()["actifs"][0]["estimation_s"] == pytest.approx(300, abs=1)
+    c.post(f"/api/images/{e}/animer", json={**M, "duree": 5})
+    assert c.get("/api/file").json()["actifs"][-1]["estimation_s"] == pytest.approx(500, abs=1)
+
+    # un clip se refait, mais ne s'anime pas, ne se décrit pas et ne sert pas d'exemple
+    assert c.post(f"/api/images/{k['id']}/cousines", json={"nombre": 1}).status_code == 200
+    assert c.post(f"/api/images/{k['id']}/animer", json=M).status_code == 409
+    assert c.post("/api/travaux", json={**GUIDE, "exemples": [k["id"]]}).status_code == 409
+    assert c.post(f"/api/travaux/{j}/adapter").status_code == 409
+
+
+def test_la_duree_va_avec_un_modele_d_animation(client):
+    e = exemple(client)
+    assert client.post("/api/travaux", json={**GUIDE, "exemples": [e], "duree": 3}).status_code == 409
+    assert client.post("/api/travaux", json={**GUIDE, "recette": "wan", "exemples": [e]}).status_code == 409
+    assert recettes.taille_clip(928, 1664) == (704, 1280) and recettes.taille_clip(4000, 100) == (1344, 672)
+
+
 def test_exemple_supprime_laisse_un_trou(client):
     a, c = exemple(client), exemple(client, "blue")
     i = client.post("/api/travaux", json={**GUIDE, "exemples": [a, c]}).json()["ids"][0]

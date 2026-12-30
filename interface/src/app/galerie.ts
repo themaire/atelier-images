@@ -31,6 +31,7 @@ export class Recherche {
       @for (i of images(); track i.id) {
         <a class="tuile" [routerLink]="['/image', i.id]" [style.aspect-ratio]="i.largeur + '/' + i.hauteur" (click)="a.parcours.set({ images: images(), suite: criteres().toString() })">
           <img [src]="i.src.vignette" [alt]="i.phrase" loading="lazy">@if (i.auteur) { <img class="badge" src="/hermes/badge.png" width="36" height="36" alt="Demandée par Hermes" title="Demandée par Hermes"> }
+          @if (i.duree) { <span class="clip">Clip, {{ i.duree }} s</span> }
           @if (i.favori) { <app-icone class="coeur" nom="favori" [plein]="true" /> }
         </a>
       }

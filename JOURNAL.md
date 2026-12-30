@@ -4,6 +4,13 @@ Le plus récent en haut. Chaque entrée dit ce qui change pour l'utilisateur et 
 
 ## 30/12/2026
 
+### Animer une image
+- Bouton « Animer » sur la page d'une image : une phrase dit ce qui bouge, et Wan 2.2 en fait un clip muet de 3 ou 5 secondes, à 24 images par seconde. Gestes tout prêts, traduction en anglais, une à trois prises, attente de la nuit.
+- Le clip se range avec les images : galerie, projets, favoris, corbeille, export. Sa durée est affichée sur la miniature. « Autre prise » refait le même mouvement avec une autre graine.
+- La vidéo est écrite dans le dossier temporaire de ComfyUI, effacé à son prochain départ.
+- Essayé sur le serveur, 3 secondes en 1280 × 704 : 4 min 51. Une chasse au galop, vue de côté, est restée nette et cohérente jusqu'au bout.
+- À vérifier : un clip de 5 secondes, un visage, et la traduction du mouvement avec Gemma.
+
 ### Un modèle de plus : Qwen-Image 2.1 Turbo
 - Il marche avec ou sans images d'exemple, et apparaît donc dans les deux listes de modèles. Sa licence interdit l'usage commercial. Les choix par défaut ne changent pas.
 - Même phrase, même graine, un seul essai par sujet, temps avec chargement du modèle quand il a lieu :

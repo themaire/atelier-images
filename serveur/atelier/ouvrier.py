@@ -365,7 +365,7 @@ class Fil(threading.Thread):
             else:
                 try:
                     self.ranger(t, h)
-                except (Refus, OSError, KeyError, IndexError) as e:
+                except (Refus, OSError, KeyError, StopIteration) as e:
                     self.clore(t, "rate", f"Image calculée mais impossible à ranger : {e}")
 
     @staticmethod
@@ -378,17 +378,25 @@ class Fil(threading.Thread):
         return "Erreur de calcul"
 
     def ranger(self, t, h):
-        image = [i for s in h["outputs"].values() for i in s.get("images", [])][0]
-        contenu = self.c.telecharger(image)
-        im = Image.open(io.BytesIO(contenu))
+        sorties = [i for s in h["outputs"].values() for i in s.get("images", [])]
+        clip = next((i for i in sorties if i["filename"].endswith(".mp4")), None)
+        if t["duree"] and not clip:
+            raise Refus("ComfyUI n'a pas rendu de vidéo")
+        contenu = self.c.telecharger(next(i for i in sorties if i is not clip))
+        im = Image.open(io.BytesIO(contenu))        # pour un clip, sa première image
         im.load()
+        if clip:
+            contenu = self.c.telecharger(clip)
+            if contenu[4:8] != b"ftyp":
+                raise Refus("la vidéo reçue est illisible")
+        suffixe = ".mp4" if clip else ".png"
         dossier = datetime.now().strftime("%Y/%m")
         (IMAGES / dossier).mkdir(parents=True, exist_ok=True)
         nom = f"{dossier}/{uuid.uuid4().hex}"
         provisoire = IMAGES / f"{nom}.recu"
         provisoire.write_bytes(contenu)
         vignette(im, IMAGES / f"{nom}.webp")
-        provisoire.replace(IMAGES / f"{nom}.png")
+        provisoire.replace(IMAGES / f"{nom}{suffixe}")
         temps = {k: x.get("timestamp") for k, x in h["status"].get("messages", [])}
         duree = None
         if temps.get("execution_success") and temps.get("execution_start"):
@@ -398,8 +406,8 @@ class Fil(threading.Thread):
             # La recette gardée est celle réellement calculée, valeur par défaut comprise.
             contre = (t["contre"] or CONTRE_SDXL) if t["recette"] == "sdxl" else ""
             i = ajouter(b, "images", {
-                "fichier": f"{nom}.png", "vignette": f"{nom}.webp", "largeur": im.width, "hauteur": im.height,
-                **{k: t[k] for k in ("phrase", "champs", "recette", "graine", "parent_id", "lien", "projet_id", "exemples", "auteur")}, "contre": contre,
+                "fichier": f"{nom}{suffixe}", "vignette": f"{nom}.webp", "largeur": im.width, "hauteur": im.height,
+                **{k: t[k] for k in ("phrase", "champs", "recette", "graine", "parent_id", "lien", "projet_id", "exemples", "auteur", "duree")}, "contre": contre,
                 "reglages": json.dumps(RECETTES[t["recette"]]["reglages"]), "machine": m["nom"] if m else None,
                 "machine_id": self.id, "calcul_s": duree, "etiquettes": "hermes" if t["auteur"] == "agent" else ""})
             b.execute(f"UPDATE travaux SET statut='fini', image_id=?, erreur=NULL, fini_le={MAINTENANT} WHERE id=?", (i, t["id"]))

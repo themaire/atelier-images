@@ -26,6 +26,7 @@ Projet imaginé, dirigé et testé par moi, codé avec Claude Code.
 - **Écrire en français** : la phrase est traduite en anglais, ou enrichie si elle est courte. Avec Ollama, elle ne quitte pas ses propres machines. Claude et Google sont aussi proposés, avec une clé.
 - **Guider avec des images** : une à trois images d'exemple et une phrase, comme « la pièce de l'image 1 avec la lumière de l'image 2 ».
 - **Décrire une image existante** : un modèle Ollama qui voit en tire une phrase à retoucher, sans que l'image quitte ses propres machines.
+- **Animer une image** : une phrase dit ce qui bouge, et l'image devient un clip muet de 3 ou 5 secondes.
 - **Explorer** : quatre « cousines » d'une image, reprise avec la même graine, arbre généalogique.
 - **Regarder de près** : zoom d'un clic, et flèches du clavier pour passer d'une image à l'autre.
 - **Ranger** : projets, images d'exemple personnelles, favoris, étiquettes, recherche, export en zip.
@@ -59,6 +60,7 @@ agent (Hermes), avec sa clé ────────────┤            
 | Flux 2 Klein | suit des images d'exemple, garde bien les lieux | grosse carte (16 Go) |
 | Qwen Image Edit | suit des images d'exemple, garde bien les objets | grosse carte (16 Go) et 30 Go de mémoire |
 | Qwen-Image 2.1 Turbo | avec ou sans images d'exemple, usage non commercial | grosse carte (16 Go) et 30 Go de mémoire |
+| Wan 2.2 (5B) | anime une image, clips de 3 ou 5 secondes | grosse carte (16 Go), environ 5 minutes pour 3 secondes |
 
 ## Sur ce PC, sans Docker
 

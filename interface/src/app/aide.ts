@@ -59,6 +59,17 @@ import { RouterLink } from '@angular/router';
       <p>C’est utile pour garder l’ambiance d’une photo sans la suivre de près. Pour rester fidèle à l’image elle-même, garde-la plutôt en <a routerLink="/aide" fragment="exemples">image d’exemple</a>.</p>
       <p>Seul Ollama s’en charge, avec un modèle qui voit, comme Gemma 4 : tes images ne partent jamais chez Claude ou Google. Donne son adresse dans <a routerLink="/reglages" fragment="traduction">Réglages</a> pour faire apparaître le bouton.</p>
 
+      <h2 id="animer">Animer une image</h2>
+      <p>Sur la page d’une image, « Animer » en fait un clip muet de 3 ou 5 secondes. L’image est le point de départ : ta phrase ne dit que <strong>ce qui bouge</strong>.</p>
+      <ul>
+        <li><strong>Un seul geste</strong>, avec son rythme : « Steam slowly rises from the teapot ». Avec deux actions, le modèle en rate souvent une.</li>
+        <li><strong>Dis ce que fait la caméra</strong> : « Static camera », ou « The camera moves forward very slowly ».</li>
+        <li><strong>Le plus sûr</strong> : flammes, fumée, eau, pluie, vent, reflets. Les gestes amples, les mains et les gens qui se retournent se déforment.</li>
+        <li><strong>Pars d’une image réussie</strong> : un défaut dans l’image reste dans le clip.</li>
+        <li><strong>Une personne réelle ?</strong> Demande-lui son accord, et ne lui fais pas faire ce qu’elle n’a pas fait.</li>
+      </ul>
+      <p>Un clip prend plusieurs minutes et occupe la carte pendant ce temps. « Attendre la nuit » le garde pour plus tard. Il se range ensuite avec tes images, avec sa durée dans le coin, et « Autre prise » refait le même mouvement autrement. Un clip ne peut pas servir d’image d’exemple.</p>
+
       <h2 id="options">Les options de création</h2>
       <dl>
         <dt>Essai rapide</dt><dd>Une image plus petite, pour chercher. Refais-la en grand quand l’idée te plaît.</dd>
@@ -131,5 +142,5 @@ import { RouterLink } from '@angular/router';
   `,
 })
 export class Aide {
-  sommaire = [['debut', 'Ta première image'], ['phrase', 'Écrire une bonne phrase'], ['traduire', 'Traduire'], ['enrichir', 'Enrichir'], ['exemples', 'Images d’exemple'], ['decrire', 'Décrire une image'], ['options', 'Options'], ['variantes', 'Explorer'], ['projets', 'Projets'], ['galerie', 'Galerie'], ['file', 'File'], ['cartes', 'Cartes'], ['agent', 'Agent'], ['soucis', 'En cas de souci']];
+  sommaire = [['debut', 'Ta première image'], ['phrase', 'Écrire une bonne phrase'], ['traduire', 'Traduire'], ['enrichir', 'Enrichir'], ['exemples', 'Images d’exemple'], ['decrire', 'Décrire une image'], ['animer', 'Animer une image'], ['options', 'Options'], ['variantes', 'Explorer'], ['projets', 'Projets'], ['galerie', 'Galerie'], ['file', 'File'], ['cartes', 'Cartes'], ['agent', 'Agent'], ['soucis', 'En cas de souci']];
 }

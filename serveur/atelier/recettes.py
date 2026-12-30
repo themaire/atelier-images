@@ -119,10 +119,44 @@ def qwen21(t):
     }
 
 
+# Consigne négative d'origine de Wan, dans la langue de son apprentissage.
+CONTRE_WAN = "色调艳丽，过曝，静态，细节模糊不清，字幕，静止，整体发灰，最差质量，低质量，JPEG压缩残留，丑陋的，画得不好的手部，画得不好的脸部，畸形的，毁容的"
+TENUE = " Same subject and same setting during the whole shot, restrained natural motion, sharp focus."
+IMAGES_S = 24
+
+
+def taille_clip(largeur, hauteur):
+    """La taille d'un clip, à la forme de son image de départ : environ 0,9 million de pixels, en multiples de 32."""
+    forme = min(2, max(0.5, largeur / hauteur))
+    return tuple(round((901120 * f) ** 0.5 / 32) * 32 for f in (forme, 1 / forme))
+
+
+def wan(t):
+    """Donne vie à une image. Les sorties vont dans le dossier temporaire de ComfyUI : la vidéo, et sa première image pour la vignette."""
+    return {
+        "1": n("UNETLoader", unet_name="wan2.2_ti2v_5B_fp16.safetensors", weight_dtype="default"),
+        "2": n("ModelSamplingSD3", model=["1", 0], shift=8.0),
+        "3": n("CLIPLoader", clip_name="umt5_xxl_fp8_e4m3fn_scaled.safetensors", type="wan", device="default"),
+        "4": n("VAELoader", vae_name="wan2.2_vae.safetensors"),
+        "5": n("CLIPTextEncode", clip=["3", 0], text=t["phrase"] + TENUE),
+        "6": n("CLIPTextEncode", clip=["3", 0], text=CONTRE_WAN),
+        "7": n("LoadImage", image=t["fichiers"][0]),
+        "8": n("Wan22ImageToVideoLatent", vae=["4", 0], width=t["largeur"], height=t["hauteur"], length=t["duree"] * IMAGES_S + 1, batch_size=1, start_image=["7", 0]),
+        "9": n("KSampler", model=["2", 0], positive=["5", 0], negative=["6", 0], latent_image=["8", 0], seed=t["graine"],
+               steps=t.get("etapes", 20), cfg=5.0, sampler_name="uni_pc", scheduler="simple", denoise=1.0),
+        "10": n("VAEDecode", samples=["9", 0], vae=["4", 0]),
+        "11": n("CreateVideo", images=["10", 0], fps=float(IMAGES_S)),
+        "12": n("VideoTrim", video=["11", 0], trim={}, strict_duration=False),
+        "13": n("ImageFromBatch", image=["10", 0], batch_index=0, length=1),
+        "14": n("PreviewImage", images=["13", 0]),
+    }
+
+
 GUIDES = {"formats": {"vertical": (928, 1664), "carre": (1248, 1248), "paysage": (1664, 928)},
           "essai": {"vertical": (720, 1280), "carre": (960, 960), "paysage": (1280, 720)}}
 
 # "exemples" : nombre d'images que la recette sait suivre. Elle en demande au moins une, sauf si elle est "libre".
+# "animation" : elle rend un clip. Elle ne se choisit pas dans Créer, mais depuis la page d'une image.
 RECETTES = {
     "zimage": {
         "nom": "Z-Image Turbo", "resume": "Réaliste, suit bien les phrases. Carte de 12 Go ou plus.",
@@ -152,5 +186,12 @@ RECETTES = {
         "nom": "Qwen-Image 2.1 Turbo", "resume": "Avec ou sans images d'exemple. Écrit bien le texte dans l'image. Usage non commercial.",
         "graphe": qwen21, "fichier": "qwen_image_2.1_turbo_int8_convrot.safetensors", "exemples": 3, "libre": True,
         "reglages": {"etapes": 8, "cfg": 1.0, "echantillonneur": "euler"}, **GUIDES,
+    },
+    "wan": {
+        "nom": "Wan 2.2", "resume": "Donne vie à une image : un clip muet de 3 ou 5 secondes.",
+        "graphe": wan, "fichier": "wan2.2_ti2v_5B_fp16.safetensors", "exemples": 1, "animation": True,
+        "reglages": {"etapes": 20, "cfg": 5.0, "echantillonneur": "uni_pc"},
+        "formats": {"vertical": (704, 1280), "carre": (960, 960), "paysage": (1280, 704)},
+        "essai": {"vertical": (704, 1280), "carre": (960, 960), "paysage": (1280, 704)},
     },
 }

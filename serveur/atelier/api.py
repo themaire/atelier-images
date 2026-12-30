@@ -27,7 +27,7 @@ from starlette.background import BackgroundTask
 from . import traduction
 from .base import IMAGES, REGLAGES, ajouter, carte, modifier, ouvrir, preparer, reglages, sans_traces, vignette
 from .machine import NOM_SSH
-from .recettes import RECETTES
+from .recettes import RECETTES, taille_clip
 
 MOT_DE_PASSE = os.environ.get("ATELIER_MOT_DE_PASSE", "")
 SANS_MOT_DE_PASSE = os.environ.get("ATELIER_SANS_MOT_DE_PASSE") == "1"
@@ -317,7 +317,7 @@ class Demande(BaseModel):
     phrase: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=6000)]
     champs: dict[Champ, Annotated[str, Field(max_length=2000)]] = {}
     contre: str = Field("", max_length=2000)
-    recette: Literal["zimage", "sdxl", "klein", "qwen", "qwen21"] = "zimage"
+    recette: Literal["zimage", "sdxl", "klein", "qwen", "qwen21", "wan"] = "zimage"
     largeur: int = Field(ge=256, le=2048)
     hauteur: int = Field(ge=256, le=2048)
     graine: int | None = Field(None, ge=0, le=2**53 - 1)
@@ -327,12 +327,13 @@ class Demande(BaseModel):
     parent_id: int | None = None
     exemples: list[int] = Field([], max_length=3)       # images à suivre, dans l'ordre : la première est « image 1 »
     nuit: bool = False
+    duree: Literal[0, 3, 5] = 0                         # secondes, pour un clip
 
 
 class ATraduire(BaseModel):
     phrase: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=6000)]
     champs: dict[Champ, Annotated[str, Field(max_length=2000)]] = {}
-    recette: Literal["zimage", "sdxl", "klein", "qwen", "qwen21"] = "zimage"
+    recette: Literal["zimage", "sdxl", "klein", "qwen", "qwen21", "wan"] = "zimage"
     action: Literal["anglais", "francais", "enrichir"] = "anglais"      # enrichir : traduire en anglais et compléter ce qui est resté ouvert
 
 
@@ -359,6 +360,8 @@ def decrire(i: int, x: ADecrire):
     with ouvrir() as b:
         im = trouver(b, "images", i)
         acces = traduction.acces("ollama", reglages(b))
+    if im["duree"]:
+        raise HTTPException(409, "Un clip ne se décrit pas. Décris plutôt son image de départ.")
     if not acces:
         raise HTTPException(409, "Donne l'adresse d'Ollama et un modèle dans Réglages pour décrire une image.")
     try:
@@ -383,8 +386,13 @@ def deposer(b, x: Demande, lien=None, auteur=""):
     if len(x.exemples) > suivies or suivies and not x.exemples and not RECETTES[x.recette].get("libre"):
         raise HTTPException(409, f"{RECETTES[x.recette]['nom']} demande une à {suivies} images d'exemple" if suivies
                             else f"{RECETTES[x.recette]['nom']} ne sait pas suivre des images d'exemple")
-    if any(not b.execute("SELECT 1 FROM images WHERE id=?", (e,)).fetchone() for e in x.exemples):
+    if bool(x.duree) != bool(RECETTES[x.recette].get("animation")):
+        raise HTTPException(409, "Ce modèle rend une image, pas un clip" if x.duree else "Choisis la durée du clip")
+    suivie = [b.execute("SELECT duree FROM images WHERE id=?", (e,)).fetchone() for e in x.exemples]
+    if None in suivie:
         raise HTTPException(409, "Une image d'exemple a été supprimée. Choisis-en une autre.")
+    if any(e["duree"] for e in suivie):
+        raise HTTPException(409, "Un clip ne peut pas servir d'exemple. Choisis une image.")
     nom, presentes = recettes_de(b, x.machine_id or carte(b))
     if presentes is not None and x.recette not in presentes:      # sinon le travail attendrait sans fin
         raise HTTPException(409, f"{nom} n'a pas le modèle {RECETTES[x.recette]['nom']}. Choisis une autre carte ou un autre modèle.")
@@ -414,14 +422,31 @@ def cousines(i: int, x: Cousines):
         im = ligne(trouver(b, "images", i))
         if im["origine"] == "import":
             raise HTTPException(409, "Une image importée n'a pas de recette, donc pas de cousines")
-        d = Demande(**{k: im[k] for k in ("phrase", "champs", "contre", "recette", "largeur", "hauteur", "projet_id", "exemples")},
+        d = Demande(**{k: im[k] for k in ("phrase", "champs", "contre", "recette", "largeur", "hauteur", "projet_id", "exemples", "duree")},
                     parent_id=i, nombre=x.nombre)
         return {"ids": deposer(b, d, "cousine")}
 
 
+class Animation(BaseModel):
+    mouvement: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=2000)]
+    duree: Literal[3, 5] = 5
+    nombre: int = Field(1, ge=1, le=3)
+    nuit: bool = False
+
+
+@app.post("/api/images/{i}/animer", dependencies=Garde)
+def animer(i: int, x: Animation):
+    with ouvrir() as b:
+        im = trouver(b, "images", i)
+        largeur, hauteur = taille_clip(im["largeur"], im["hauteur"])
+        d = Demande(phrase=x.mouvement, recette="wan", largeur=largeur, hauteur=hauteur, duree=x.duree, nombre=x.nombre, nuit=x.nuit,
+                    exemples=[i], parent_id=i, projet_id=im["projet_id"])
+        return {"ids": deposer(b, d, "animation")}
+
+
 def durees(b):
-    """Secondes par million de pixels, mesurées sur les dernières images de chaque couple machine et recette."""
-    q = "SELECT machine_id, recette, calcul_s*1e6/(largeur*hauteur) v FROM images WHERE calcul_s>0 ORDER BY id DESC LIMIT 200"
+    """Secondes par million de pixels (et par seconde de clip), mesurées sur les dernières images de chaque couple machine et recette."""
+    q = "SELECT machine_id, recette, calcul_s*1e6/(largeur*hauteur*max(duree,1)) v FROM images WHERE calcul_s>0 ORDER BY id DESC LIMIT 200"
     r = {}
     for x in b.execute(q):
         for cle in ((x["machine_id"], x["recette"]), (None, x["recette"])):
@@ -442,7 +467,7 @@ def lire_file():
     for t in actifs:
         t["carte"] = t["prise_par"] or t["machine_id"] or choisie
         v = d.get((t["carte"], t["recette"])) or d.get((None, t["recette"]))
-        t["estimation_s"] = round(v * t["largeur"] * t["hauteur"] / 1e6, 1) if v else None
+        t["estimation_s"] = round(v * t["largeur"] * t["hauteur"] * max(t["duree"], 1) / 1e6, 1) if v else None
     return {"actifs": actifs, "recents": recents,
             "durees": {r: round(d[(None, r)], 2) for r in RECETTES if (None, r) in d}}
 

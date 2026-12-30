@@ -17,6 +17,8 @@ STYLES = {
 }
 STYLES["klein"] = STYLES["qwen"] = STYLES["qwen21"] = """This description guides a model that also receives one to three reference images, which the person calls image 1, image 2 and image 3. You cannot see them. Write plain, direct instructions in full sentences. Always name the images "image 1", "image 2", "image 3", with the person's own numbers, and keep what the person takes from each one and what they want to keep unchanged. Never guess or describe what the images contain, and leave open what the images may already decide, such as framing, setting, light or style. This rule comes before any request to add details."""
 
+STYLES["wan"] = """This description guides a model that brings a still picture to life for a few seconds. The picture already sets the subject, the place, the light and the style, and you cannot see it. Write only the motion, in plain full sentences: what moves, how, at what pace, and what stays still. Keep one single gesture or movement, the one the person asked for, and say if the camera stays fixed or how it moves when they said so. Never describe the picture itself. This rule comes before any request to add details."""
+
 CONSIGNE = """You turn a person's image description, usually written in French, into an English prompt for an image generation model.
 
 Your job is translation by someone who knows photography, cinema and illustration, so use the terms those models learned from: "contre-jour" is "backlit", "plan large" is "wide shot", "gros plan" is "close-up", "contre-plongée" is "low angle shot".
