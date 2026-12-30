@@ -377,7 +377,7 @@ def recettes_de(b, machine_id):
     return (m["nom"], json.loads(m["etat"]).get("recettes")) if m else ("", None)
 
 
-def deposer(b, x: Demande, lien=None):
+def deposer(b, x: Demande, lien=None, auteur=""):
     verifier_liens(b, x.projet_id, x.machine_id)
     suivies = RECETTES[x.recette].get("exemples", 0)
     if bool(suivies) != bool(x.exemples) or len(x.exemples) > suivies:
@@ -392,7 +392,7 @@ def deposer(b, x: Demande, lien=None):
         parent = trouver(b, "images", x.parent_id)
         lien = lien or ("graine" if x.graine == parent["graine"] else "reprise")
     commun = x.model_dump(exclude={"graine", "nombre"})
-    commun.update(champs=json.dumps(x.champs, ensure_ascii=False), exemples=json.dumps(x.exemples), largeur=x.largeur // 16 * 16, hauteur=x.hauteur // 16 * 16, lien=lien)
+    commun.update(champs=json.dumps(x.champs, ensure_ascii=False), exemples=json.dumps(x.exemples), largeur=x.largeur // 16 * 16, hauteur=x.hauteur // 16 * 16, lien=lien, auteur=auteur)
     # Une graine choisie ne sert qu'à la première image ; les suivantes en tirent d'autres.
     graines = [x.graine if k == 0 and x.graine is not None else secrets.randbelow(2**32) for k in range(x.nombre)]
     return [ajouter(b, "travaux", {**commun, "graine": g}) for g in graines]
@@ -729,3 +729,116 @@ def oter_phrase(i: int):
     with ouvrir() as b:
         b.execute("DELETE FROM phrases WHERE id=?", (i,))
     return {"ok": True}
+
+
+# ---------------------------------------------------------------- accès d'un agent (Hermes)
+# Sa clé n'ouvre que les adresses /api/agent. Il ne voit que les images qu'il a demandées : ce qu'il lit
+# peut partir vers un modèle en ligne, et les photos de l'utilisateur ne doivent pas quitter ses machines.
+ATTENTE_AGENT = 8
+
+
+def empreinte(cle):
+    return hashlib.sha256(cle.encode()).hexdigest()
+
+
+def exiger_agent(req: Request):
+    genre, _, cle = req.headers.get("authorization", "").partition(" ")
+    with ouvrir() as b:
+        connue = reglages(b).get("_agent_empreinte", "")
+    if genre.lower() != "bearer" or not connue or not hmac.compare_digest(empreinte(cle.strip()), connue):
+        raise HTTPException(401, "Clé d'agent refusée")
+
+
+GardeAgent = [Depends(exiger_agent)]
+
+
+@app.get("/api/cle-agent", dependencies=Garde)
+def lire_cle_agent():
+    with ouvrir() as b:
+        return {"depuis": reglages(b).get("_agent_depuis")}
+
+
+@app.post("/api/cle-agent", dependencies=Garde)
+def creer_cle_agent():
+    """La clé n'est montrée qu'ici : la base n'en garde que l'empreinte. Une nouvelle clé remplace l'ancienne."""
+    cle, depuis = "atelier_" + secrets.token_urlsafe(32), f"{datetime.now():%Y-%m-%d}"
+    with ouvrir() as b:
+        for k, v in (("_agent_empreinte", empreinte(cle)), ("_agent_depuis", depuis)):
+            b.execute("INSERT OR REPLACE INTO reglages VALUES (?,?)", (k, v))
+    return {"cle": cle, "depuis": depuis}
+
+
+@app.delete("/api/cle-agent", dependencies=Garde)
+def oter_cle_agent():
+    with ouvrir() as b:
+        b.execute("DELETE FROM reglages WHERE cle IN ('_agent_empreinte','_agent_depuis')")
+    return {"depuis": None}
+
+
+def carte_agent(b):
+    m = b.execute("SELECT * FROM machines WHERE id=?", (carte(b),)).fetchone()
+    return m, json.loads(m["etat"]) if m else {}
+
+
+def modeles_agent(etat):
+    """Les modèles qui suivent des images d'exemple restent à l'utilisateur."""
+    return [k for k, r in RECETTES.items() if not r.get("exemples") and k in (etat.get("recettes") or RECETTES)]
+
+
+@app.get("/api/agent", dependencies=GardeAgent)
+def etat_agent():
+    with ouvrir() as b:
+        m, etat = carte_agent(b)
+        attente = b.execute("SELECT count(*) FROM travaux WHERE statut IN ('attente','envoye','calcul')").fetchone()[0]
+    return {"carte": "aucune" if not m else "allumée" if etat.get("en_ligne") else "éteinte, elle sera prise à la première demande",
+            "file": attente, "formats": ["vertical", "carre", "paysage"],
+            "modeles": {k: RECETTES[k]["resume"] for k in modeles_agent(etat)}}
+
+
+class DemandeAgent(BaseModel):
+    phrase: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=6000)]
+    format: Literal["vertical", "carre", "paysage"] = "vertical"
+    modele: Literal["zimage", "sdxl"] | None = None
+    nombre: int = Field(1, ge=1, le=4)
+
+
+@app.post("/api/agent/images", dependencies=GardeAgent)
+def demander_agent(x: DemandeAgent):
+    """Dépose la demande dans la file de tous et prend la carte si elle est éteinte."""
+    with ouvrir() as b:
+        b.execute("BEGIN IMMEDIATE")
+        m, etat = carte_agent(b)
+        if not m:
+            raise HTTPException(409, "Aucune carte n'est réglée dans l'Atelier")
+        deja = b.execute("SELECT count(*) FROM travaux WHERE auteur='agent' AND statut IN ('attente','envoye','calcul')").fetchone()[0]
+        if deja + x.nombre > ATTENTE_AGENT:
+            raise HTTPException(429, f"Trop d'images en attente : {deja} déjà demandées, {ATTENTE_AGENT} au maximum")
+        possibles = modeles_agent(etat)
+        recette = x.modele or (possibles[0] if possibles else "zimage")
+        largeur, hauteur = RECETTES[recette]["formats"][x.format]
+        ids = deposer(b, Demande(phrase=x.phrase, recette=recette, largeur=largeur, hauteur=hauteur, nombre=x.nombre), auteur="agent")
+        if not etat.get("en_ligne") and not m["ordre"]:
+            modifier(b, "machines", m["id"], {"ordre": "demarrer"})
+    return {"ids": ids, "modele": recette, "taille": [largeur, hauteur]}
+
+
+@app.get("/api/agent/travaux/{i}", dependencies=GardeAgent)
+def suivre_agent(i: int):
+    with ouvrir() as b:
+        t = b.execute("SELECT * FROM travaux WHERE id=? AND auteur='agent'", (i,)).fetchone()
+        if not t:
+            raise HTTPException(404, "Introuvable")
+        m, etat = carte_agent(b)
+    message = t["erreur"] or ""
+    if t["statut"] == "attente" and not etat.get("en_ligne"):
+        message = etat.get("erreur_action") or ("La carte se prépare" if m and m["ordre"] else "La carte est éteinte")
+    return {"id": i, "statut": t["statut"], "message": message, "image": t["image_id"]}
+
+
+@app.get("/api/agent/images/{i}", dependencies=GardeAgent)
+def image_agent(i: int):
+    with ouvrir() as b:
+        im = b.execute("SELECT fichier FROM images WHERE id=? AND auteur='agent' AND corbeille=0", (i,)).fetchone()
+    if not im or not (IMAGES / im["fichier"]).is_file():
+        raise HTTPException(404, "Introuvable")
+    return FileResponse(IMAGES / im["fichier"], headers={"Cache-Control": "no-store"})

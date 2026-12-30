@@ -111,6 +111,15 @@ import { RouterLink } from '@angular/router';
       <p>La carte de ce PC se rallume toute seule dès qu’un travail l’attend : compte un départ un peu plus long. Celle du serveur attend ton clic, car Gemma s’en sert.</p>
       <p>Une carte prise par l’Atelier est rendue toute seule 3 minutes après la fin de la file. Ce réglage se change avec « Modifier ».</p>
 
+      <h2 id="agent">Laisser un agent demander des images</h2>
+      <p>Un agent comme Hermes peut demander des images à ta place. Dans <a routerLink="/reglages" fragment="agent">Réglages</a>, crée une clé et donne-la-lui : elle n’est montrée qu’une fois.</p>
+      <ul>
+        <li>Ses demandes passent dans la même file que les tiennes, et ses images arrivent dans ta galerie. Leur page indique « Demandée par : Ton agent ».</li>
+        <li>Si la carte est éteinte, sa demande la prend, comme ton clic sur « Prendre la carte ». Gemma est donc déchargé le temps des images.</li>
+        <li>Il ne voit que les images qu’il a demandées, jamais tes photos. Il ne peut rien supprimer ni régler, et n’a que 8 images en attente au maximum.</li>
+        <li>« Supprimer la clé » lui ferme la porte aussitôt.</li>
+      </ul>
+
       <h2 id="soucis">En cas de souci</h2>
       <dl>
         <dt>Rien ne se passe</dt><dd>Ouvre la file : chaque travail dit ce qu’il attend.</dd>
@@ -122,5 +131,5 @@ import { RouterLink } from '@angular/router';
   `,
 })
 export class Aide {
-  sommaire = [['debut', 'Ta première image'], ['phrase', 'Écrire une bonne phrase'], ['traduire', 'Traduire'], ['enrichir', 'Enrichir'], ['exemples', 'Images d’exemple'], ['decrire', 'Décrire une image'], ['options', 'Options'], ['variantes', 'Explorer'], ['projets', 'Projets'], ['galerie', 'Galerie'], ['file', 'File'], ['cartes', 'Cartes'], ['soucis', 'En cas de souci']];
+  sommaire = [['debut', 'Ta première image'], ['phrase', 'Écrire une bonne phrase'], ['traduire', 'Traduire'], ['enrichir', 'Enrichir'], ['exemples', 'Images d’exemple'], ['decrire', 'Décrire une image'], ['options', 'Options'], ['variantes', 'Explorer'], ['projets', 'Projets'], ['galerie', 'Galerie'], ['file', 'File'], ['cartes', 'Cartes'], ['agent', 'Agent'], ['soucis', 'En cas de souci']];
 }

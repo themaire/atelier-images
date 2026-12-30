@@ -99,6 +99,35 @@ docker run --rm -v atelier_images:/images:ro -v atelier_base:/base:ro -v "$PWD":
 docker compose start
 ```
 
+## Brancher un agent (Hermes)
+
+Un agent peut demander des images à ta place : « fais-moi un phare sous la neige ». Il passe par L'Atelier et non par ComfyUI, qui reste fermé au réseau. L'Atelier garde donc la main sur la carte, la file et la galerie.
+
+1. Dans Réglages, « Accès pour un agent », créer une clé. Elle n'est montrée qu'une fois ; la base n'en garde que l'empreinte.
+2. Copier `agents/hermes/atelier-images` dans `~/.hermes/skills/creative/` sur la machine de Hermes.
+3. Y créer `~/.config/atelier-images/acces.json`, lisible par lui seul (`chmod 600`) :
+
+```json
+{"adresse": "http://ADRESSE_DE_L_ATELIER:PORT", "cle": "LA_CLE"}
+```
+
+| L'agent peut | L'agent ne peut pas |
+|---|---|
+| Demander 1 à 4 images, 8 en attente au maximum | Voir les autres images ni les projets |
+| Prendre la carte si elle est éteinte | Supprimer, régler, rendre la carte |
+| Suivre ses demandes et recevoir ses images | Utiliser des images d'exemple |
+
+Un autre agent peut s'en servir avec l'en-tête `Authorization: Bearer LA_CLE` :
+
+| Adresse | Rôle |
+|---|---|
+| `GET /api/agent` | carte, file, formats et modèles |
+| `POST /api/agent/images` | `{"phrase", "format", "modele", "nombre"}`, rend les numéros des demandes |
+| `GET /api/agent/travaux/{id}` | `statut`, `message`, numéro de l'`image` |
+| `GET /api/agent/images/{id}` | le fichier |
+
+Sans HTTPS, la clé circule en clair : à garder sur un réseau de confiance.
+
 ## Organisation
 
 | Partie | Rôle |
@@ -107,6 +136,7 @@ docker compose start
 | `serveur/atelier/ouvrier.py` | un fil par machine : tunnel, envoi, suivi, rangement |
 | `serveur/atelier/recettes.py` | graphes ComfyUI, repris du skill images-comfyui |
 | `serveur/atelier/traduction.py` | traduction et enrichissement de la phrase, par Claude, Ollama ou Google |
+| `agents/hermes/` | skill à donner à Hermes |
 | `interface/src/app/` | un fichier par écran : créer, galerie, projets, file, réglages, aide |
 | `interface/src/app/phrase.ts` | lien entre la phrase libre et les champs guidés |
 

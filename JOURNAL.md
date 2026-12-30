@@ -4,6 +4,11 @@ Le plus récent en haut. Chaque entrée dit ce qui change pour l'utilisateur et 
 
 ## 30/12/2026
 
+### Un agent peut demander des images
+- Dans Réglages, « Accès pour un agent » crée une clé pour Hermes ou un autre agent. Ses demandes passent dans la file, prennent la carte si elle est éteinte, et ses images arrivent dans la galerie, marquées « Ton agent ».
+- La clé n'ouvre rien d'autre : ni les autres images, ni les suppressions, ni les réglages. Elle n'est montrée qu'une fois et se supprime d'un clic.
+- Skill pour Hermes dans `agents/hermes/atelier-images`.
+
 ### Première installation avec Docker
 - L'Atelier tourne en conteneurs sur une machine sans carte : page, mot de passe et traduction par Ollama vérifiés. Environ 190 Mo de mémoire.
 - Carte à distance vérifiée avec une clé SSH réservée à l'Atelier : carte prise, image Z-Image de 720 × 1280 en 25 s, carte rendue et Gemma rechargé.

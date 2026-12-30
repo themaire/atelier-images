@@ -32,14 +32,14 @@ CREATE TABLE IF NOT EXISTS travaux (
   recette TEXT NOT NULL, largeur INTEGER NOT NULL, hauteur INTEGER NOT NULL, graine INTEGER NOT NULL,
   machine_id INTEGER, prise_par INTEGER, nuit INTEGER NOT NULL DEFAULT 0, priorite INTEGER NOT NULL DEFAULT 0,
   projet_id INTEGER REFERENCES projets(id) ON DELETE SET NULL, parent_id INTEGER, lien TEXT,
-  exemples TEXT NOT NULL DEFAULT '[]', prompt_id TEXT, tentatives INTEGER NOT NULL DEFAULT 0, annuler INTEGER NOT NULL DEFAULT 0, erreur TEXT,
+  exemples TEXT NOT NULL DEFAULT '[]', auteur TEXT NOT NULL DEFAULT '', prompt_id TEXT, tentatives INTEGER NOT NULL DEFAULT 0, annuler INTEGER NOT NULL DEFAULT 0, erreur TEXT,
   cree_le TEXT NOT NULL DEFAULT (datetime('now')), debut_le TEXT, fini_le TEXT, image_id INTEGER);
 CREATE INDEX IF NOT EXISTS travaux_statut ON travaux(statut);
 CREATE TABLE IF NOT EXISTS images (
   id INTEGER PRIMARY KEY, origine TEXT NOT NULL DEFAULT 'calcul' CHECK (origine IN ('calcul','import')), fichier TEXT NOT NULL, vignette TEXT NOT NULL, largeur INTEGER NOT NULL, hauteur INTEGER NOT NULL,
   phrase TEXT NOT NULL, champs TEXT NOT NULL DEFAULT '{}', contre TEXT NOT NULL DEFAULT '', recette TEXT NOT NULL,
   reglages TEXT NOT NULL DEFAULT '{}', graine INTEGER NOT NULL, machine TEXT, machine_id INTEGER, calcul_s REAL,
-  parent_id INTEGER, lien TEXT, exemples TEXT NOT NULL DEFAULT '[]', projet_id INTEGER REFERENCES projets(id) ON DELETE SET NULL,
+  parent_id INTEGER, lien TEXT, exemples TEXT NOT NULL DEFAULT '[]', auteur TEXT NOT NULL DEFAULT '', projet_id INTEGER REFERENCES projets(id) ON DELETE SET NULL,
   favori INTEGER NOT NULL DEFAULT 0, corbeille INTEGER NOT NULL DEFAULT 0, etiquettes TEXT NOT NULL DEFAULT '',
   cree_le TEXT NOT NULL DEFAULT (datetime('now')));
 CREATE INDEX IF NOT EXISTS images_parent ON images(parent_id);
@@ -70,7 +70,8 @@ def preparer():
         c.executescript(SCHEMA)
         # Colonnes ajoutées après la première version : la base existante est complétée sur place.
         for table, colonne, genre in (("machines", "a_rendre", "INTEGER NOT NULL DEFAULT 0"),
-                                      ("travaux", "exemples", "TEXT NOT NULL DEFAULT '[]'"), ("images", "exemples", "TEXT NOT NULL DEFAULT '[]'")):
+                                      ("travaux", "exemples", "TEXT NOT NULL DEFAULT '[]'"), ("images", "exemples", "TEXT NOT NULL DEFAULT '[]'"),
+                                      ("travaux", "auteur", "TEXT NOT NULL DEFAULT ''"), ("images", "auteur", "TEXT NOT NULL DEFAULT ''")):
             if colonne not in [x["name"] for x in c.execute(f"PRAGMA table_info({table})")]:
                 c.execute(f"ALTER TABLE {table} ADD COLUMN {colonne} {genre}")
         for k, v in {**REGLAGES, "_secret": secrets.token_hex(32)}.items():

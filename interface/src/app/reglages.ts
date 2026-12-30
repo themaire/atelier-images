@@ -109,6 +109,19 @@ type Fiche = Omit<Machine, 'id' | 'prise' | 'a_rendre' | 'choisie' | 'ordre' | '
             @if (t.cles[service()]) { <button type="button" class="danger" (click)="garderTraduction('')">Effacer la clé</button> }</div>
         </form>
       }
+      <h2 id="agent">Accès pour un agent</h2>
+      <div class="fiche">
+        <p class="aide">Une clé pour qu’un agent, comme Hermes, demande des images à ta place. Il ne voit que celles qu’il a demandées, et ne peut rien supprimer ni régler.</p>
+        @if (cleAgent(); as c) {
+          <label for="cagent">Clé à donner à ton agent</label>
+          <input id="cagent" readonly [value]="c" (focus)="$any($event.target).select()">
+          <small>Copie-la maintenant : elle ne sera plus jamais affichée.</small>
+        } @else if (agent()) { <p>Une clé est active depuis le {{ jour(agent()!) }}.</p> }
+        <div class="actions">
+          <button type="button" (click)="creerCle()">{{ !agent() ? 'Créer une clé' : surCle() ? 'Confirmer : l’ancienne ne marchera plus' : 'Remplacer la clé' }}</button>
+          @if (agent()) { <button type="button" class="danger" (click)="oterCle()">Supprimer la clé</button> }
+        </div>
+      </div>
       <p><button type="button" (click)="sortir()">Se déconnecter</button></p>
     </div>
   `,
@@ -124,6 +137,21 @@ export class PageReglages {
   ollama = linkedSignal<Ollama>(() => ({ ...(this.a.traduction()?.ollama ?? { url: '', modele: '', sans_carte: true }) }));
   choix = linkedSignal<string[]>(() => { const m = this.a.traduction()?.ollama.modele; return m ? [m] : []; });
   cherche = signal(false);
+
+  agent = signal<string | null>(null);
+  cleAgent = signal('');
+  surCle = signal(false);
+  constructor() { this.a.api<{ depuis: string | null }>('cle-agent').then(x => this.agent.set(x.depuis), () => {}); }
+  jour(d: string) { return new Date(d + 'T12:00').toLocaleDateString('fr-FR', { day: 'numeric', month: 'long', year: 'numeric' }); }
+  async creerCle() {
+    if (this.agent() && !this.surCle()) { this.surCle.set(true); return; }
+    this.surCle.set(false);
+    const x = await this.a.tenter(() => this.a.api<{ cle: string; depuis: string }>('cle-agent', 'POST'), 'Clé créée');
+    if (x) { this.cleAgent.set(x.cle); this.agent.set(x.depuis); }
+  }
+  async oterCle() {
+    if (await this.a.tenter(() => this.a.api('cle-agent', 'DELETE'), 'Clé supprimée')) { this.cleAgent.set(''); this.agent.set(null); this.surCle.set(false); }
+  }
 
   go(o: number) { return (o / 2 ** 30).toFixed(1).replace('.', ',') + ' Go'; }
   etat(m: Machine) {

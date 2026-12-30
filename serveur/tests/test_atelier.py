@@ -63,7 +63,7 @@ def client():
     with TestClient(api.app) as c:
         with base.ouvrir() as b:
             for t in ("travaux", "images", "machines", "projets", "phrases"): b.execute(f"DELETE FROM {t}")
-            b.execute("DELETE FROM reglages WHERE cle='_carte'")
+            b.execute("DELETE FROM reglages WHERE cle='_carte' OR cle LIKE '\\_agent\\_%' ESCAPE '\\'")
         api.echecs.clear()
         assert c.post("/api/connexion", json={"mot_de_passe": "secret-é"}).status_code == 200
         yield c
@@ -637,3 +637,59 @@ def test_decrire_une_image(client, monkeypatch):
     r = client.post(f"/api/images/{i}/decrire", json={})
     assert r.status_code == 424 and "ne sait pas lire" in r.json()["detail"]
     assert client.post("/api/images/9999/decrire", json={}).status_code == 404
+
+
+def cle_agent(c):
+    return {"Authorization": "Bearer " + c.post("/api/cle-agent").json()["cle"]}
+
+
+def test_la_cle_d_un_agent_n_ouvre_que_ses_adresses(client):
+    k = cle_agent(client)
+    client.post("/api/deconnexion")
+    for r in api.app.routes:
+        if r.path.startswith("/api/") and not r.path.startswith("/api/agent") and r.path not in ("/api/connexion", "/api/session", "/api/sante", "/api/deconnexion"):
+            p = r.path.replace("{i}", "1").replace("{action}", "annuler").replace("{quoi}", "fichier")
+            for m in r.methods - {"HEAD"}: assert client.request(m, p, json={}, headers=k).status_code == 401, (m, p)
+    assert client.get("/api/agent", headers=k).status_code == 200
+    for faux in ("", "Bearer ", "Bearer atelier_faux", "Bearer é".encode(), k["Authorization"][7:]):
+        assert client.get("/api/agent", headers={"Authorization": faux}).status_code == 401
+
+
+def test_cle_d_agent_remplacee_puis_supprimee(client):
+    un = cle_agent(client); deux = cle_agent(client)
+    assert [client.get("/api/agent", headers=k).status_code for k in (un, deux)] == [401, 200]
+    with base.ouvrir() as b: assert deux["Authorization"][7:] not in str(base.reglages(b))     # seule l'empreinte est gardée
+    assert "cle" not in client.get("/api/cle-agent").json()
+    client.delete("/api/cle-agent")
+    assert client.get("/api/agent", headers=deux).status_code == 401 and client.get("/api/agent", headers={"Authorization": "Bearer "}).status_code == 401
+
+
+def test_un_agent_demande_et_ne_voit_que_ses_images(poste):
+    c, f, fil = poste
+    k = cle_agent(c)
+    mienne = c.post("/api/images", content=photo()).json()["id"]
+    t = c.post("/api/travaux", json=D).json()["ids"][0]
+    r = c.post("/api/agent/images", json={"phrase": "a lighthouse", "format": "carre"}, headers=k)
+    assert r.status_code == 200
+    i = r.json()["ids"][0]
+    assert lire(c)["ordre"] == "demarrer"       # la carte était éteinte : la demande la prend
+    assert c.get(f"/api/agent/travaux/{i}", headers=k).json()["message"] == "La carte se prépare"
+    with base.ouvrir() as b: b.execute("UPDATE machines SET ordre=NULL")
+    fil.tour(); f.finir("p1"); f.finir("p2"); fil.tour()
+    s = c.get(f"/api/agent/travaux/{i}", headers=k).json()
+    assert s["statut"] == "fini" and c.get(f"/api/images/{s['image']}").json()["auteur"] == "agent"
+    assert c.get(f"/api/agent/images/{s['image']}", headers=k).content[:4] == b"\x89PNG"
+    autre = c.get("/api/file").json()["recents"]
+    autre = next(x["image_id"] for x in autre if x["id"] == t)
+    assert [c.get(p, headers=k).status_code for p in (f"/api/agent/images/{mienne}", f"/api/agent/images/{autre}", f"/api/agent/travaux/{t}")] == [404] * 3
+    c.patch(f"/api/images/{s['image']}", json={"corbeille": True})
+    assert c.get(f"/api/agent/images/{s['image']}", headers=k).status_code == 404
+
+
+def test_un_agent_ne_remplit_pas_la_file(poste):
+    c, _, _ = poste
+    k = cle_agent(c)
+    d = {"phrase": "a", "nombre": 4}
+    assert [c.post("/api/agent/images", json=d, headers=k).status_code for _ in range(3)] == [200, 200, 429]
+    assert c.post("/api/agent/images", json={"phrase": "a", "nombre": 5}, headers=k).status_code == 422
+    assert c.post("/api/agent/images", json={"phrase": "a", "modele": "klein"}, headers=k).status_code == 422
