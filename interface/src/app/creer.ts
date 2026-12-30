@@ -29,16 +29,16 @@ type Action = 'enrichir' | 'anglais' | 'francais';
             @if (t.pret) {
               <span class="boutons">
                 @for (x of actions; track x.cle) {
-                  @if (x.cle !== 'enrichir' || t.service !== 'google') { <button type="button" (click)="traduire(x.cle)" [disabled]="!!traduit() || !b.texte().phrase.trim()" [title]="x.aide + ' Ta phrase est envoyée à ' + t.noms[t.service] + '.'">{{ traduit() === x.cle ? 'En cours…' : x.nom }}</button> }
+                  @if (x.cle !== 'enrichir' || t.service !== 'google') { <button type="button" (click)="traduire(x.cle)" [disabled]="!!traduit() || b.decrite() !== null || !b.texte().phrase.trim()" [title]="x.aide + ' Ta phrase est envoyée à ' + t.noms[t.service] + '.'">{{ traduit() === x.cle ? 'En cours…' : x.nom }}</button> }
                 }
               </span>
             }
             @else { <a class="bouton" routerLink="/reglages" fragment="traduction">Activer la traduction</a> }
           }
         </div>
-        <textarea id="phrase" name="phrase" rows="5" lang="en" [readonly]="!!traduit()" [ngModel]="b.texte().phrase" (ngModelChange)="b.texte.set(editer(b.texte(), $event))"
+        <textarea id="phrase" name="phrase" rows="5" lang="en" [readonly]="!!traduit() || b.decrite() !== null" [ngModel]="b.texte().phrase" (ngModelChange)="b.texte.set(editer(b.texte(), $event))"
           (keydown.control.enter)="lancer()" placeholder="A lighthouse on a cliff at dusk, waves below, warm light in the window, wide shot"></textarea>
-        @if (origine(); as o) { <p class="conseil">{{ o.action === 'enrichir' ? 'Enrichi' : 'Traduit' }} par {{ o.service }}. @if (o.action === 'enrichir') { Relis les ajouts : ils sont aussi dans la phrase guidée. } @if (o.action === 'francais') { Avant de créer, remets ta phrase en anglais. } <button type="button" class="lien" (click)="b.texte.set(o.texte); origine.set(null)">{{ o.action === 'francais' ? 'Revenir à la version d’avant' : 'Revenir à ma phrase' }}</button></p> }
+        @if (origine(); as o) { <p class="conseil">{{ o.action === 'enrichir' ? 'Enrichi' : o.action === 'decrire' ? 'Décrit' : 'Traduit' }} par {{ o.service }}. @if (o.action === 'enrichir') { Relis les ajouts : ils sont aussi dans la phrase guidée. } @if (o.action === 'decrire') { Relis et change ce que tu veux.@if (b.exemples().length) { Retire l’image d’exemple si la phrase te suffit.} } @if (o.action === 'francais') { Avant de créer, remets ta phrase en anglais. } <button type="button" class="lien" (click)="b.texte.set(o.texte); origine.set(null)">{{ o.action === 'francais' ? 'Revenir à la version d’avant' : 'Revenir à ma phrase' }}</button></p> }
         @for (c of avis(); track c) { <p class="conseil">{{ c }}</p> }
 
         <section class="exemples" aria-labelledby="titre-exemples" (dragover)="$event.preventDefault()" (drop)="deposer($event)">
@@ -54,6 +54,7 @@ type Action = 'enrichir' | 'anglais' | 'francais';
             <div class="vignettes">
               @for (e of b.exemples(); track e.id) {
                 <figure><img [src]="e.src.vignette" [alt]="e.phrase"><figcaption>Image {{ $index + 1 }}</figcaption>
+                  @if (b.saitDecrire()) { <button type="button" class="discret" (click)="b.decrire(e)" [disabled]="b.decrite() !== null || !!traduit()" title="Ton Ollama regarde l’image et en tire une phrase">{{ b.decrite() === e.id ? 'En cours…' : 'Décrire' }}</button> }
                   <button type="button" class="discret" (click)="b.basculer(e)" [attr.aria-label]="'Retirer l’image ' + ($index + 1)">Retirer</button></figure>
               }
             </div>
@@ -142,7 +143,7 @@ type Action = 'enrichir' | 'anglais' | 'francais';
           @if (a.reglages(); as r) { <small>({{ r.nuit_debut }} à {{ r.nuit_fin }})</small> }</label>
 
         <div class="lancer">
-          <button class="principal" [disabled]="!valide() || occupe() || envoi() || sansGuide() || !!traduit()">{{ b.nombre() > 1 ? 'Créer ' + b.nombre() + ' images' : 'Créer l’image' }}</button>
+          <button class="principal" [disabled]="!valide() || occupe() || envoi() || sansGuide() || !!traduit() || b.decrite() !== null">{{ b.nombre() > 1 ? 'Créer ' + b.nombre() + ' images' : 'Créer l’image' }}</button>
           <p>{{ info() }}</p>
         </div>
       </form>
@@ -179,7 +180,7 @@ export class Creer {
     { cle: 'francais', nom: 'En français', aide: 'Traduit en français, pour relire ou retoucher.' },
   ];
   traduit = signal<'' | Action>('');
-  origine = signal<{ texte: Texte; service: string; action: Action } | null>(null);
+  origine = this.b.origine;
   modeleNom = '';
   modeleChamp = 'style';
   champs: { cle: Champ; nom: string; exemple: string }[] = [
@@ -264,7 +265,7 @@ export class Creer {
     this.origine.set({ texte, service: r.service, action });
   }
   async lancer() {
-    if (!this.valide() || this.occupe() || this.envoi() || this.sansGuide() || this.traduit()) return;
+    if (!this.valide() || this.occupe() || this.envoi() || this.sansGuide() || this.traduit() || this.b.decrite() !== null) return;
     this.occupe.set(true);
     const b = this.b, [largeur, hauteur] = b.dimensions();
     await this.a.tenter(() => this.a.api('travaux', 'POST', {

@@ -354,12 +354,14 @@ def test_traduire_par_google(client, monkeypatch):
     client.put("/api/traduction", json={"service": "claude", "cles": {"google": ""}})
 
 
-def faux_ollama(monkeypatch, charges=(), reponse=None):
+def faux_ollama(monkeypatch, charges=(), reponse=None, capacites=("completion", "vision")):
     vus = []
 
     def request(methode, url, timeout, json=None):
         vus.append((methode, url, json))
         noms = lambda l: {"models": [{"name": n, "model": n} for n in l]}
+        if url.endswith("/api/show"):
+            return traduction.httpx.Response(200, json={"capabilities": list(capacites)})
         corps = noms(["petit", "grand"]) if url.endswith("/api/tags") else {"models": [{"name": n, "model": n, "context_length": 65536, "size_vram": v, "expires_at": f} for n, v, f in charges]} if url.endswith("/api/ps") else {"message": {"content": reponse}}
         return traduction.httpx.Response(200, json=corps)
     monkeypatch.setattr(traduction.httpx, "request", request)
@@ -431,7 +433,10 @@ def test_liberer_seulement_ce_que_l_atelier_a_charge(monkeypatch, vram, fin, dec
     r = {"_traducteur": "ollama", "_ollama_url": "http://h:11434", "_ollama_modele": "petit"}
     traduction.liberer(r)
     assert [v[2] for v in vus if v[0] == "POST"] == ([{"model": "petit", "keep_alive": 0}] if decharge else [])
+    # « Décrire » passe par Ollama même quand Claude traduit : la règle est la même.
     vus.clear(); traduction.liberer({**r, "_traducteur": "claude"})
+    assert [v[2] for v in vus if v[0] == "POST"] == ([{"model": "petit", "keep_alive": 0}] if decharge else [])
+    vus.clear(); traduction.liberer({"_traducteur": "claude"})
     assert not vus
 
 
@@ -609,3 +614,26 @@ def test_nouveaux_modeles_cartes_a_reverifier(client):
         b.execute("UPDATE reglages SET valeur='sdxl,zimage' WHERE cle='_modeles_connus'")
     base.preparer()
     assert connues() is None
+
+
+def test_decrire_une_image(client, monkeypatch):
+    vide = dict.fromkeys(("cadre", "sujet", "action", "decor", "lumiere", "style"), "")
+    rep = json.dumps({"phrase": "Close-up, a green wall", "champs": {**vide, "sujet": "a green wall", "decor": "inventé"}})
+    i = exemple(client, exif=True)
+    vus = faux_ollama(monkeypatch, reponse=rep)
+    with base.ouvrir() as b:
+        b.execute("DELETE FROM reglages WHERE cle LIKE '\\_ollama%' ESCAPE '\\'")
+    assert client.post(f"/api/images/{i}/decrire", json={}).status_code == 409 and not vus
+    # Même avec Claude comme traducteur, l'image ne va que chez Ollama.
+    client.put("/api/traduction", json={"service": "claude", "ollama": {"url": "http://h:11434", "modele": "petit"}})
+    r = client.post(f"/api/images/{i}/decrire", json={"recette": "sdxl"})
+    assert r.json() == {"phrase": "Close-up, a green wall", "champs": {"sujet": "a green wall"}, "service": "Ollama"}
+    assert all(u.startswith("http://h:11434/") for _, u, _ in vus)
+    corps = vus[-1][2]
+    assert "keywords" in corps["messages"][0]["content"] and corps["options"]["num_gpu"] == 0
+    envoyee = traduction.base64.b64decode(corps["messages"][1]["images"][0])
+    assert Image.open(io.BytesIO(envoyee)).size == (300, 200) and b"MonAppareil" not in envoyee
+    faux_ollama(monkeypatch, capacites=["completion"])
+    r = client.post(f"/api/images/{i}/decrire", json={})
+    assert r.status_code == 424 and "ne sait pas lire" in r.json()["detail"]
+    assert client.post("/api/images/9999/decrire", json={}).status_code == 404

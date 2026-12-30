@@ -25,7 +25,7 @@ from pydantic import BaseModel, Field, StringConstraints, field_validator
 from starlette.background import BackgroundTask
 
 from . import traduction
-from .base import IMAGES, REGLAGES, ajouter, carte, modifier, ouvrir, preparer, reglages, vignette
+from .base import IMAGES, REGLAGES, ajouter, carte, modifier, ouvrir, preparer, reglages, sans_traces, vignette
 from .machine import NOM_SSH
 from .recettes import RECETTES
 
@@ -346,6 +346,27 @@ def traduire(x: ATraduire):
         raise HTTPException(409, "Choisis un traducteur dans Réglages pour traduire." if service == "ollama" else f"Ajoute ta clé {traduction.NOMS[service]} dans Réglages pour traduire.")
     try:
         return traduction.traduire(service, acces, x.phrase, x.champs, x.recette, x.action)
+    except traduction.Indisponible as e:
+        raise HTTPException(424, str(e)) from e
+
+
+class ADecrire(BaseModel):
+    recette: Literal["zimage", "sdxl"] = "zimage"
+
+
+@app.post("/api/images/{i}/decrire", dependencies=Garde)
+def decrire(i: int, x: ADecrire):
+    with ouvrir() as b:
+        im = trouver(b, "images", i)
+        acces = traduction.acces("ollama", reglages(b))
+    if not acces:
+        raise HTTPException(409, "Donne l'adresse d'Ollama et un modèle dans Réglages pour décrire une image.")
+    try:
+        contenu = sans_traces(IMAGES / im["fichier"], 1024, "JPEG")
+    except OSError as e:
+        raise HTTPException(404, "Le fichier manque dans le volume des images") from e
+    try:
+        return traduction.decrire(acces, contenu, x.recette)
     except traduction.Indisponible as e:
         raise HTTPException(424, str(e)) from e
 

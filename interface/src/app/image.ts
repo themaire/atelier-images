@@ -40,6 +40,7 @@ import { Icone } from './icone';
                 <button type="button" (click)="cousines(i)">4 cousines</button>
               }
               <button type="button" (click)="prendre(i)" title="La prochaine création suivra cette image et ta phrase">Prendre en exemple</button>
+              @if (b.saitDecrire()) { <button type="button" (click)="decrire(i)" [disabled]="b.decrite() !== null" title="Ton Ollama regarde l’image et en tire une phrase, à retrouver dans Créer">{{ b.decrite() === i.id ? 'Description en cours…' : 'Décrire' }}</button> }
               <a class="bouton" [href]="i.src.fichier + '&telecharger=true'">Télécharger</a>
               <button type="button" (click)="changer({ corbeille: true })">Mettre à la corbeille</button>
             </div>
@@ -87,7 +88,7 @@ import { Icone } from './icone';
 export class VueImage {
   id = input.required<string>();
   a = inject(Atelier);
-  private b = inject(Brouillon);
+  b = inject(Brouillon);
   private routeur = inject(Router);
   duree = duree;
   i = signal<Image | null>(null);
@@ -176,6 +177,12 @@ export class VueImage {
     this.a.parcours.update(p => ({ ...p, images: p.images.map(y => y.id === x.id ? x : y) }));
     if ('corbeille' in v) this.a.dire(v['corbeille'] ? 'Mise à la corbeille' : 'Image restaurée');
     this.a.rafraichirImages(); this.a.rafraichirProjets();
+  }
+  async decrire(i: Image) {
+    // L'utilisateur a pu changer de page pendant l'attente : on ne l'y ramène pas de force.
+    const ici = this.routeur.url;
+    if (!await this.b.decrire(i)) return;
+    if (this.routeur.url === ici) this.routeur.navigateByUrl('/'); else this.a.dire('La description est prête dans Créer');
   }
   prendre(i: Image) {
     if (!this.b.exemples().some(x => x.id === i.id)) this.b.basculer(i);

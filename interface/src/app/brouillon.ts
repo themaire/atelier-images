@@ -1,6 +1,6 @@
 import { Injectable, computed, inject, signal } from '@angular/core';
 import { Atelier, Format, Image } from './atelier';
-import { Texte, VIDE, relire } from './phrase';
+import { Champs, Texte, VIDE, relire } from './phrase';
 
 /** La création en cours. Elle survit aux changements de page. */
 @Injectable({ providedIn: 'root' })
@@ -25,6 +25,10 @@ export class Brouillon {
   readonly projet = signal<number | null>(null);
   readonly parent = signal<Image | null>(null);
   readonly nuit = signal(false);
+  /** Ce qui a remplacé la phrase, pour pouvoir revenir en arrière. */
+  readonly origine = signal<{ texte: Texte; service: string; action: 'enrichir' | 'anglais' | 'francais' | 'decrire' } | null>(null);
+  readonly decrite = signal<number | null>(null);            // l'image en cours de description
+  readonly saitDecrire = computed(() => { const o = this.a.traduction()?.ollama; return !!o?.url && !!o.modele; });
   private pret = false;
 
   preparer() {
@@ -52,6 +56,20 @@ export class Brouillon {
     else if (l.length >= 3) { this.a.dire('Trois images d’exemple au maximum. Retires-en une d’abord.', true); return; }
     else this.exemples.set([...l, i]);
     this.taille.set(null);
+  }
+
+  /** Remplace la phrase par la description d'une image. Rend vrai si c'est fait. */
+  async decrire(i: Image): Promise<boolean> {
+    if (this.decrite() !== null) return false;
+    const texte = this.texte();
+    this.decrite.set(i.id);
+    const r = await this.a.tenter(() => this.a.api<{ phrase: string; champs: Champs; service: string }>(`images/${i.id}/decrire`, 'POST', { recette: this.voulue() }));
+    this.decrite.set(null);
+    if (!r) return false;
+    if (this.texte() !== texte) { this.a.dire('Ta phrase a changé entre-temps : elle est gardée, sans la description.', true); return false; }
+    this.texte.set(relire(r.phrase, r.champs));
+    this.origine.set({ texte, service: r.service, action: 'decrire' });
+    return true;
   }
 
   dimensions(): [number, number] {

@@ -54,6 +54,11 @@ import { RouterLink } from '@angular/router';
       <p>Avec des exemples, d’autres modèles prennent le relais. Ils demandent la carte du serveur. Tes images y sont envoyées sans leurs données cachées, comme le lieu ou l’appareil, et sont effacées de son dossier temporaire au prochain démarrage de ComfyUI.</p>
       <p>Une image envoyée depuis cet ordinateur est rangée dans le projet choisi, sinon dans la galerie.</p>
 
+      <h2 id="decrire">Tirer une phrase d’une image</h2>
+      <p>« Décrire » regarde une image et écrit la phrase qui pourrait la recréer : cadre, sujet, décor, lumière, style. Le bouton est sur la page de chaque image et sous tes images d’exemple. La phrase arrive dans <a routerLink="/">Créer</a>, où tu la changes comme tu veux. « Revenir à ma phrase » remet la tienne.</p>
+      <p>C’est utile pour garder l’ambiance d’une photo sans la suivre de près. Pour rester fidèle à l’image elle-même, garde-la plutôt en <a routerLink="/aide" fragment="exemples">image d’exemple</a>.</p>
+      <p>Seul Ollama s’en charge, avec un modèle qui voit, comme Gemma 4 : tes images ne partent jamais chez Claude ou Google. Donne son adresse dans <a routerLink="/reglages" fragment="traduction">Réglages</a> pour faire apparaître le bouton.</p>
+
       <h2 id="options">Les options de création</h2>
       <dl>
         <dt>Essai rapide</dt><dd>Une image plus petite, pour chercher. Refais-la en grand quand l’idée te plaît.</dd>
@@ -81,7 +86,7 @@ import { RouterLink } from '@angular/router';
 
       <h2 id="galerie">Retrouver et garder</h2>
       <ul>
-        <li>La <a routerLink="/galerie">galerie</a> se cherche par mot de la phrase, étiquette ou graine.</li>
+        <li>La <a routerLink="/galerie">galerie</a> se cherche par mot de la phrase, étiquette ou graine. Ta recherche et tes filtres restent en place quand tu ouvres une image et reviens. « Tout revoir » les enlève.</li>
         <li><strong>Passer d’une image à l’autre</strong> : ouvre une image, puis utilise les boutons de chaque côté ou les flèches gauche et droite du clavier. Tu restes dans la liste d’où tu viens : recherche, projet, favoris ou corbeille. Pendant que tu écris dans une case, les flèches y déplacent le curseur.</li>
         <li><strong>Zoomer</strong> : clique sur l’image ouverte. Déplace le curseur, sans cliquer, pour parcourir l’image. Un deuxième clic, ou la touche Échap, la remet à la taille de la vue.</li>
         <li>La corbeille garde les images jusqu’à ce que tu les supprimes définitivement, une par une ou avec leur projet.</li>
@@ -117,5 +122,5 @@ import { RouterLink } from '@angular/router';
   `,
 })
 export class Aide {
-  sommaire = [['debut', 'Ta première image'], ['phrase', 'Écrire une bonne phrase'], ['traduire', 'Traduire'], ['enrichir', 'Enrichir'], ['exemples', 'Images d’exemple'], ['options', 'Options'], ['variantes', 'Explorer'], ['projets', 'Projets'], ['galerie', 'Galerie'], ['file', 'File'], ['cartes', 'Cartes'], ['soucis', 'En cas de souci']];
+  sommaire = [['debut', 'Ta première image'], ['phrase', 'Écrire une bonne phrase'], ['traduire', 'Traduire'], ['enrichir', 'Enrichir'], ['exemples', 'Images d’exemple'], ['decrire', 'Décrire une image'], ['options', 'Options'], ['variantes', 'Explorer'], ['projets', 'Projets'], ['galerie', 'Galerie'], ['file', 'File'], ['cartes', 'Cartes'], ['soucis', 'En cas de souci']];
 }

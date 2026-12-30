@@ -1,8 +1,15 @@
-import { Component, computed, effect, inject, signal, untracked } from '@angular/core';
+import { Component, Injectable, computed, effect, inject, signal, untracked } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { RouterLink } from '@angular/router';
 import { Atelier, Image } from './atelier';
 import { Icone } from './icone';
+
+/** La recherche en cours et ce qu'elle a donné. Gardés quand on ouvre une image puis qu'on revient. */
+@Injectable({ providedIn: 'root' })
+export class Recherche {
+  q = signal(''); projet = signal<number | null>(null); favori = signal(false); corbeille = signal(false);
+  images = signal<Image[]>([]); reste = signal(false); pret = signal(false);
+}
 
 @Component({
   selector: 'app-galerie',
@@ -17,6 +24,7 @@ import { Icone } from './icone';
       </select>
       <button type="button" [attr.aria-pressed]="favori()" (click)="favori.set(!favori())">Favoris</button>
       <button type="button" [attr.aria-pressed]="corbeille()" (click)="corbeille.set(!corbeille())">Corbeille</button>
+      @if (filtre() || corbeille()) { <button type="button" class="lien" (click)="effacer()">Tout revoir</button> }
       <a class="bouton" [href]="'/api/export' + (projet() === null ? '' : '?projet_id=' + projet())" download>Exporter {{ projet() === null ? 'tout' : 'le projet' }}</a>
     </header>
     <div class="mur large">
@@ -36,15 +44,18 @@ import { Icone } from './icone';
 })
 export class Galerie {
   a = inject(Atelier);
-  q = signal(''); projet = signal<number | null>(null); favori = signal(false); corbeille = signal(false);
-  images = signal<Image[]>([]); reste = signal(false); pret = signal(false);
+  private r = inject(Recherche);
+  q = this.r.q; projet = this.r.projet; favori = this.r.favori; corbeille = this.r.corbeille;
+  images = this.r.images; reste = this.r.reste; pret = this.r.pret;
   filtre = computed(() => !!this.q() || this.projet() !== null || this.favori());
   private minuterie?: ReturnType<typeof setTimeout>;
   private tour = 0;
 
   constructor() {
+    effect(() => { const p = this.projet(), l = this.a.projets(); if (p !== null && l.length && !l.some(x => x.id === p)) this.projet.set(null); });      // projet supprimé entre-temps
     effect(() => { this.q(); this.projet(); this.favori(); this.corbeille(); this.a.images(); untracked(() => this.charger()); });
   }
+  effacer() { clearTimeout(this.minuterie); this.q.set(''); this.projet.set(null); this.favori.set(false); this.corbeille.set(false); }
   chercher(v: string) { clearTimeout(this.minuterie); this.minuterie = setTimeout(() => this.q.set(v), 250); }
 
   criteres() {

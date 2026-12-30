@@ -10,10 +10,10 @@ import uuid
 from datetime import datetime
 from urllib.parse import urlparse
 
-from PIL import Image, ImageOps
+from PIL import Image
 
 from . import traduction
-from .base import IMAGES, ajouter, carte, modifier, ouvrir, preparer, reglages, vignette
+from .base import IMAGES, ajouter, carte, modifier, ouvrir, preparer, reglages, sans_traces, vignette
 from .machine import Eteint, Injoignable, Machine, Refus
 from .recettes import CONTRE_SDXL, RECETTES
 
@@ -315,16 +315,10 @@ class Fil(threading.Thread):
             try:
                 if not x:
                     raise FileNotFoundError
-                with Image.open(IMAGES / x["fichier"]) as im:
-                    im = ImageOps.exif_transpose(im).convert("RGB")
+                contenu = sans_traces(IMAGES / x["fichier"], 2048, "PNG")
             except OSError as e:
                 raise Refus("Une image d'exemple a été supprimée") from e
-            im.thumbnail((2048, 2048))
-            f = io.BytesIO()
-            propre = Image.new("RGB", im.size)
-            propre.paste(im)
-            propre.save(f, "PNG", compress_level=1)
-            noms.append(self.c.televerser(f.getvalue()))
+            noms.append(self.c.televerser(contenu))
         return noms
 
     def envoyer(self):

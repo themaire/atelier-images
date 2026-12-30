@@ -2,6 +2,15 @@
 
 Le plus récent en haut. Chaque entrée dit ce qui change pour l'utilisateur et ce qui reste à vérifier.
 
+## 30/12/2026
+
+### Décrire une image
+- Bouton « Décrire » sur la page d'une image et sous les images d'exemple : Ollama regarde l'image et écrit la phrase, rangée aussi dans la phrase guidée, avec retour en arrière. Jamais avec Claude ni Google, pour que les images restent sur les machines de l'utilisateur.
+- Essayé avec Gemma 26b sur le serveur, sur un lieu, une forêt et un objet : fidèle, en 8 à 26 secondes.
+
+### La galerie garde la recherche
+- Recherche, filtres et position dans la page sont gardés quand on ouvre une image puis qu'on revient. « Tout revoir » les enlève.
+
 ## 24/12/2026
 
 ### Zoomer dans une image

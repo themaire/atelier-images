@@ -1,10 +1,13 @@
 """Base SQLite et dossiers. L'API et l'ouvrier la partagent."""
+import io
 import json
 import os
 import secrets
 import sqlite3
 from contextlib import contextmanager
 from pathlib import Path
+
+from PIL import Image, ImageOps
 
 from .recettes import RECETTES
 
@@ -126,6 +129,17 @@ def carte(c):
     if choix.isdigit() and any(-i == int(choix) for _, i in ids):
         return int(choix)
     return -max(ids)[1] if ids else None
+
+
+def sans_traces(chemin, cote, format_):
+    """Copie réduite d'une image, sans ses données cachées (lieu, appareil), prête à être envoyée à un modèle."""
+    with Image.open(chemin) as im:
+        im = ImageOps.exif_transpose(im).convert("RGB")
+    im.thumbnail((cote, cote))
+    propre, f = Image.new("RGB", im.size), io.BytesIO()
+    propre.paste(im)
+    propre.save(f, format_, **({"compress_level": 1} if format_ == "PNG" else {"quality": 90}))
+    return f.getvalue()
 
 
 def vignette(image, chemin):

@@ -25,6 +25,7 @@ Projet imaginé, dirigé et testé par moi, codé avec Claude Code.
 - **Décrire une image** librement ou champ par champ : cadre, sujet, action, décor, lumière, style.
 - **Écrire en français** : la phrase est traduite en anglais, ou enrichie si elle est courte. Avec Ollama, elle ne quitte pas ses propres machines. Claude et Google sont aussi proposés, avec une clé.
 - **Guider avec des images** : une à trois images d'exemple et une phrase, comme « la pièce de l'image 1 avec la lumière de l'image 2 ».
+- **Décrire une image existante** : un modèle Ollama qui voit en tire une phrase à retoucher, sans que l'image quitte ses propres machines.
 - **Explorer** : quatre « cousines » d'une image, reprise avec la même graine, arbre généalogique.
 - **Regarder de près** : zoom d'un clic, et flèches du clavier pour passer d'une image à l'autre.
 - **Ranger** : projets, images d'exemple personnelles, favoris, étiquettes, recherche, export en zip.
