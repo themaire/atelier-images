@@ -78,10 +78,20 @@ docker volume create atelier_images && docker volume create atelier_base
 docker compose up -d --build
 ```
 
-- **Carte à distance** : déposer une clé SSH réservée à l'Atelier dans `secrets/cle_ssh`, relancer l'ouvrier, puis ajouter la machine dans Réglages.
+- **Carte à distance** : déposer une clé SSH réservée à l'Atelier dans `secrets/cle_ssh`, relancer l'ouvrier, puis ajouter la machine dans Réglages. Limiter cette clé, voir ci-dessous.
 - **Carte sur place** : activer le profil `carte` dans `.env` (il faut le NVIDIA Container Toolkit). Donner le dossier de modèles existant, ou les télécharger : `docker compose run --rm modeles zimage`.
 
-Sauvegarder les images et la base :
+### Limiter la clé SSH
+
+Sur la machine à carte, la clé de l'Atelier n'a besoin que de cinq commandes et d'un tunnel vers ComfyUI. Copier `docker/garde-ssh.sh` dans `~/.ssh/garde-atelier.sh` (`chmod 700`), puis écrire la clé ainsi, sur une seule ligne de `~/.ssh/authorized_keys` :
+
+```
+restrict,port-forwarding,permitopen="127.0.0.1:8188",permitlisten="127.0.0.1:1",from="ADRESSE_DE_L_ATELIER",command="/home/UTILISATEUR/.ssh/garde-atelier.sh" ssh-ed25519 AAAA… atelier
+```
+
+Terminal, copie de fichiers, autres ports et autres commandes sont refusés. Les refus se lisent avec `journalctl -t atelier-ssh`. Les commandes de Réglages doivent rester `comfyui/demarrer.sh` et `comfyui/arreter.sh`, sinon adapter le gardien.
+
+### Sauvegarder les images et la base
 
 ```bash
 docker compose stop

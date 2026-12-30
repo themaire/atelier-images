@@ -7,6 +7,7 @@ Le plus récent en haut. Chaque entrée dit ce qui change pour l'utilisateur et 
 ### Première installation avec Docker
 - L'Atelier tourne en conteneurs sur une machine sans carte : page, mot de passe et traduction par Ollama vérifiés. Environ 190 Mo de mémoire.
 - Carte à distance vérifiée avec une clé SSH réservée à l'Atelier : carte prise, image Z-Image de 720 × 1280 en 25 s, carte rendue et Gemma rechargé.
+- La clé SSH de l'Atelier est limitée par un gardien (`docker/garde-ssh.sh`) : prendre et rendre la carte, lire et charger les modèles d'Ollama, tunnel vers ComfyUI. Tout le reste est refusé.
 
 ### Décrire une image
 - Bouton « Décrire » sur la page d'une image et sous les images d'exemple : Ollama regarde l'image et écrit la phrase, rangée aussi dans la phrase guidée, avec retour en arrière. Jamais avec Claude ni Google, pour que les images restent sur les machines de l'utilisateur.
