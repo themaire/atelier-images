@@ -401,7 +401,7 @@ class Fil(threading.Thread):
                 "fichier": f"{nom}.png", "vignette": f"{nom}.webp", "largeur": im.width, "hauteur": im.height,
                 **{k: t[k] for k in ("phrase", "champs", "recette", "graine", "parent_id", "lien", "projet_id", "exemples", "auteur")}, "contre": contre,
                 "reglages": json.dumps(RECETTES[t["recette"]]["reglages"]), "machine": m["nom"] if m else None,
-                "machine_id": self.id, "calcul_s": duree})
+                "machine_id": self.id, "calcul_s": duree, "etiquettes": "hermes" if t["auteur"] == "agent" else ""})
             b.execute(f"UPDATE travaux SET statut='fini', image_id=?, erreur=NULL, fini_le={MAINTENANT} WHERE id=?", (i, t["id"]))
 
 

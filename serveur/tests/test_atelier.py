@@ -681,6 +681,7 @@ def test_un_agent_demande_et_ne_voit_que_ses_images(poste):
     assert c.get(f"/api/agent/images/{s['image']}", headers=k).content[:4] == b"\x89PNG"
     autre = c.get("/api/file").json()["recents"]
     autre = next(x["image_id"] for x in autre if x["id"] == t)
+    assert [x["id"] for x in c.get("/api/images?q=hermes").json()] == [s["image"]]
     assert [c.get(p, headers=k).status_code for p in (f"/api/agent/images/{mienne}", f"/api/agent/images/{autre}", f"/api/agent/travaux/{t}")] == [404] * 3
     c.patch(f"/api/images/{s['image']}", json={"corbeille": True})
     assert c.get(f"/api/agent/images/{s['image']}", headers=k).status_code == 404

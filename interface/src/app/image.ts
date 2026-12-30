@@ -52,7 +52,7 @@ import { Icone } from './icone';
             <dt>Réglages</dt><dd>{{ reglages() }}</dd>
             @if (i.contre) { <dt>Refusé</dt><dd>{{ i.contre }}</dd> }
             } @else { <dt>Origine</dt><dd>Image importée par toi</dd> }
-            @if (i.auteur) { <dt>Demandée par</dt><dd>Ton agent</dd> }
+            @if (i.auteur) { <dt>Auteur</dt><dd>Hermes</dd> }
             <dt>Taille</dt><dd>{{ i.largeur }} × {{ i.hauteur }}</dd>
             @if (i.origine === 'calcul') { <dt>Calcul</dt><dd>{{ duree(i.calcul_s) }}@if (i.machine) {, {{ i.machine }}}</dd> }
             <dt>{{ i.origine === 'calcul' ? 'Créée' : 'Ajoutée' }}</dt><dd>{{ date(i.cree_le) }}</dd>

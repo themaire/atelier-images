@@ -5,7 +5,7 @@ Le plus récent en haut. Chaque entrée dit ce qui change pour l'utilisateur et 
 ## 30/12/2026
 
 ### Un agent peut demander des images
-- Dans Réglages, « Accès pour un agent » crée une clé pour Hermes ou un autre agent. Ses demandes passent dans la file, prennent la carte si elle est éteinte, et ses images arrivent dans la galerie, marquées « Ton agent ».
+- Dans Réglages, « Accès pour un agent » crée une clé pour Hermes ou un autre agent. Ses demandes passent dans la file, prennent la carte si elle est éteinte, et ses images arrivent dans la galerie, avec le badge de Hermes sur les miniatures et l'étiquette « hermes » pour les retrouver.
 - La clé n'ouvre rien d'autre : ni les autres images, ni les suppressions, ni les réglages. Elle n'est montrée qu'une fois et se supprime d'un clic.
 - Skill pour Hermes dans `agents/hermes/atelier-images`.
 - Essayé depuis la machine de Hermes avec le script du skill : carte prise, image reçue, accès aux autres images refusé.

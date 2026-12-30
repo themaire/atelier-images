@@ -152,3 +152,5 @@ cd interface && node --test src/app/phrase.spec.ts && npx ng build
 ## Licence
 
 [MIT](LICENSE) : tu peux utiliser, modifier et partager ce code. Les modèles d'image ont chacun leur propre licence, à vérifier avant un usage commercial.
+
+Le badge de Hermes vient de [Hermes Agent](https://github.com/NousResearch/hermes-agent), de Nous Research, sous licence MIT.
