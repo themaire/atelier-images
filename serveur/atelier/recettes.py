@@ -3,6 +3,7 @@
 PreviewImage plutôt que SaveImage : ComfyUI ne garde qu'une copie temporaire,
 l'original vit dans le volume de l'application.
 """
+import re
 
 CONTRE_SDXL = "blurry, deformed hands, extra fingers, watermark, text"
 
@@ -93,10 +94,35 @@ def klein(t):
     return g
 
 
+def qwen21(t):
+    """Crée d'après une phrase seule, ou en suivant des images d'exemple : le même modèle fait les deux."""
+    fichiers = t.get("fichiers") or []
+    images = {f"2{k}": n("LoadImage", image=f) for k, f in enumerate(fichiers, 1)}
+    # Le modèle attend « <image1> » là où l'utilisateur écrit « image 1 ».
+    phrase = re.sub(r"\bimage ?([1-3])\b", r"<image\1>", t["phrase"], flags=re.I) if fichiers else t["phrase"]
+    return {
+        **images,
+        "1": n("UNETLoader", unet_name="qwen_image_2.1_turbo_int8_convrot.safetensors", weight_dtype="default"),
+        "2": n("CLIPLoader", clip_name="qwen3vl_8b_int8_convrot.safetensors", type="qwen_image", device="default"),
+        "3": n("VAELoader", vae_name="qwen_image_2.1_vae_bf16.safetensors"),
+        "4": n("QwenImage21Cache", model=["1", 0], device="auto", dtype="default"),
+        "5": n("TextEncodeQwenImage21", clip=["2", 0], vae=["3", 0], prompt=phrase, negative_prompt="", resolution=1024,
+               **{f"images.image_{k}": [f"2{k}", 0] for k in range(1, len(images) + 1)}),
+        "6": n("CFGGuider", model=["4", 0], positive=["5", 0], negative=["5", 1], cfg=1.0),
+        "7": n("EmptyLatentImage", width=t["largeur"], height=t["hauteur"], batch_size=1),
+        "8": n("ManualSigmas", sigmas="1.0, 0.978453, 0.95418, 0.926626, 0.89508, 0.845148, 0.704534, 0.414568, 0"),
+        "9": n("KSamplerSelect", sampler_name="euler"),
+        "10": n("RandomNoise", noise_seed=t["graine"]),
+        "11": n("SamplerCustomAdvanced", noise=["10", 0], guider=["6", 0], sampler=["9", 0], sigmas=["8", 0], latent_image=["7", 0]),
+        "12": n("VAEDecode", samples=["11", 0], vae=["3", 0]),
+        "13": n("PreviewImage", images=["12", 0]),
+    }
+
+
 GUIDES = {"formats": {"vertical": (928, 1664), "carre": (1248, 1248), "paysage": (1664, 928)},
           "essai": {"vertical": (720, 1280), "carre": (960, 960), "paysage": (1280, 720)}}
 
-# "exemples" : nombre d'images que la recette sait suivre. Elle en demande au moins une.
+# "exemples" : nombre d'images que la recette sait suivre. Elle en demande au moins une, sauf si elle est "libre".
 RECETTES = {
     "zimage": {
         "nom": "Z-Image Turbo", "resume": "Réaliste, suit bien les phrases. Carte de 12 Go ou plus.",
@@ -121,5 +147,10 @@ RECETTES = {
         "nom": "Qwen Image Edit", "resume": "Suit une à trois images d'exemple. Plus lent, garde bien les objets.",
         "graphe": qwen, "fichier": "qwen_image_edit_2511_fp8mixed.safetensors", "exemples": 3,
         "reglages": {"etapes": 4, "cfg": 1.0, "echantillonneur": "euler"}, **GUIDES,
+    },
+    "qwen21": {
+        "nom": "Qwen-Image 2.1 Turbo", "resume": "Avec ou sans images d'exemple. Écrit bien le texte dans l'image. Usage non commercial.",
+        "graphe": qwen21, "fichier": "qwen_image_2.1_turbo_int8_convrot.safetensors", "exemples": 3, "libre": True,
+        "reglages": {"etapes": 8, "cfg": 1.0, "echantillonneur": "euler"}, **GUIDES,
     },
 }

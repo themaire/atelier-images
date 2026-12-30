@@ -161,7 +161,7 @@ Heure = Annotated[str, StringConstraints(pattern=r"^([01]\d|2[0-3]):[0-5]\d$")]
 class Reglages(BaseModel):
     nuit_debut: Heure
     nuit_fin: Heure
-    recette: Literal["zimage", "sdxl"]
+    recette: Literal["zimage", "sdxl", "qwen21"]
     format: Literal["vertical", "carre", "paysage"]
 
 
@@ -317,7 +317,7 @@ class Demande(BaseModel):
     phrase: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=6000)]
     champs: dict[Champ, Annotated[str, Field(max_length=2000)]] = {}
     contre: str = Field("", max_length=2000)
-    recette: Literal["zimage", "sdxl", "klein", "qwen"] = "zimage"
+    recette: Literal["zimage", "sdxl", "klein", "qwen", "qwen21"] = "zimage"
     largeur: int = Field(ge=256, le=2048)
     hauteur: int = Field(ge=256, le=2048)
     graine: int | None = Field(None, ge=0, le=2**53 - 1)
@@ -332,7 +332,7 @@ class Demande(BaseModel):
 class ATraduire(BaseModel):
     phrase: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=6000)]
     champs: dict[Champ, Annotated[str, Field(max_length=2000)]] = {}
-    recette: Literal["zimage", "sdxl", "klein", "qwen"] = "zimage"
+    recette: Literal["zimage", "sdxl", "klein", "qwen", "qwen21"] = "zimage"
     action: Literal["anglais", "francais", "enrichir"] = "anglais"      # enrichir : traduire en anglais et compléter ce qui est resté ouvert
 
 
@@ -380,7 +380,7 @@ def recettes_de(b, machine_id):
 def deposer(b, x: Demande, lien=None, auteur=""):
     verifier_liens(b, x.projet_id, x.machine_id)
     suivies = RECETTES[x.recette].get("exemples", 0)
-    if bool(suivies) != bool(x.exemples) or len(x.exemples) > suivies:
+    if len(x.exemples) > suivies or suivies and not x.exemples and not RECETTES[x.recette].get("libre"):
         raise HTTPException(409, f"{RECETTES[x.recette]['nom']} demande une à {suivies} images d'exemple" if suivies
                             else f"{RECETTES[x.recette]['nom']} ne sait pas suivre des images d'exemple")
     if any(not b.execute("SELECT 1 FROM images WHERE id=?", (e,)).fetchone() for e in x.exemples):
@@ -461,9 +461,9 @@ def agir(i: int, action: Literal["annuler", "devant", "relancer", "adapter"]):
             b.execute("UPDATE travaux SET priorite=(SELECT max(priorite)+1 FROM travaux) WHERE id=?", (i,))
         elif action == "adapter" and t["statut"] == "attente":
             nom, presentes = recettes_de(b, t["machine_id"] or carte(b))
-            if RECETTES[t["recette"]].get("exemples"):
+            if t["exemples"] != "[]":
                 raise HTTPException(409, "Ce travail suit des images d'exemple : un autre modèle les ignorerait. Change plutôt de carte.")
-            presentes = [r for r in presentes or [] if not RECETTES[r].get("exemples")]
+            presentes = [r for r in presentes or [] if not RECETTES[r].get("exemples") or RECETTES[r].get("libre")]
             if not presentes:
                 raise HTTPException(409, f"{nom or 'Cette carte'} n'a aucun modèle connu de l'Atelier")
             if t["recette"] not in presentes:

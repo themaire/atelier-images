@@ -15,7 +15,7 @@ sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 from fastapi.testclient import TestClient  # noqa: E402
 from PIL import Image  # noqa: E402
 
-from atelier import api, base, machine, ouvrier, traduction  # noqa: E402
+from atelier import api, base, machine, ouvrier, recettes, traduction  # noqa: E402
 
 D = {"phrase": "a red fox in the snow", "largeur": 1088, "hauteur": 1920}
 
@@ -543,7 +543,7 @@ def test_exemples_reserves_aux_bons_modeles(client):
     assert client.post("/api/travaux", json={**GUIDE, "exemples": [e]}).status_code == 200
 
 
-@pytest.mark.parametrize("recette", ["klein", "qwen"])
+@pytest.mark.parametrize("recette", ["klein", "qwen", "qwen21"])
 def test_exemples_envoyes_dans_l_ordre_et_sans_donnees_cachees(client, recette, monkeypatch):
     a, b_ = exemple(client, "green", exif=True), exemple(client, "blue")
     i = client.post("/api/travaux", json={**GUIDE, "recette": recette, "exemples": [b_, a]}).json()["ids"][0]
@@ -565,6 +565,22 @@ def test_exemples_envoyes_dans_l_ordre_et_sans_donnees_cachees(client, recette, 
     assert (g["21"]["inputs"]["image"], g["22"]["inputs"]["image"]) == ("n1.png [temp]", "n2.png [temp]")
     # chaque lien du graphe mène à un nœud existant
     assert all(v[0] in g for x in g.values() for v in x["inputs"].values() if isinstance(v, list))
+
+
+def test_un_modele_libre_marche_avec_ou_sans_exemples(poste):
+    c, _, _ = poste
+    e = exemple(c)
+    for ex in ([], [e]):
+        assert c.post("/api/travaux", json={**GUIDE, "recette": "qwen21", "exemples": ex}).status_code == 200
+    t = {"phrase": "Image 1 by night, an image 12 pixels wide", "largeur": 928, "hauteur": 1664, "graine": 1}
+    seul, guide = recettes.qwen21({**t, "fichiers": []}), recettes.qwen21({**t, "fichiers": ["a.png"]})
+    assert seul["5"]["inputs"]["prompt"] == t["phrase"] and "LoadImage" not in str(seul)
+    assert guide["5"]["inputs"]["prompt"] == "<image1> by night, an image 12 pixels wide" and guide["5"]["inputs"]["images.image_1"] == ["21", 0]
+    # « Passer en… » : possible sans exemple, refusé avec
+    with base.ouvrir() as b: b.execute("UPDATE machines SET etat=?", (json.dumps({"recettes": ["zimage"]}),))
+    sans, avec = [x["id"] for x in sorted(c.get("/api/file").json()["actifs"], key=lambda x: x["id"])]
+    assert [c.post(f"/api/travaux/{i}/adapter").status_code for i in (sans, avec)] == [200, 409]
+    assert {x["id"]: x["recette"] for x in c.get("/api/file").json()["actifs"]} == {sans: "zimage", avec: "qwen21"}
 
 
 def test_exemple_supprime_laisse_un_trou(client):

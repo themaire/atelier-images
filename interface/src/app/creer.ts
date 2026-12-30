@@ -258,7 +258,7 @@ export class Creer {
     const texte = this.b.texte();
     if (this.traduit() || !texte.phrase.trim()) return;
     this.traduit.set(action);
-    const r = await this.a.tenter(() => this.a.api<{ phrase: string; champs: Champs; service: string }>('traduire', 'POST', { phrase: texte.phrase, champs: valeurs(texte), recette: this.b.recette(), action }));
+    const r = await this.a.tenter(() => this.a.api<{ phrase: string; champs: Champs; service: string }>('traduire', 'POST', { phrase: texte.phrase, champs: valeurs(texte), recette: this.b.ecriture(), action }));
     this.traduit.set('');
     if (!r || this.b.texte() !== texte) return;      // un champ guidé a changé entre-temps : on garde sa version
     this.b.texte.set(relire(r.phrase, r.champs));

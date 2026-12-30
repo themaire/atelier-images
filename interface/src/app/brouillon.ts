@@ -17,6 +17,8 @@ export class Brouillon {
     const r = this.a.carte()?.etat.recettes, d = this.demandee();
     return !r?.length || r.includes(d) ? d : this.a.modeles(!!this.exemples().length).find(x => r.includes(x.cle))?.cle ?? d;
   });
+  /** La façon d'écrire attendue par le modèle, pour la traduction. */
+  readonly ecriture = computed(() => this.recette() === 'qwen21' && !this.exemples().length ? 'zimage' : this.recette());
   readonly format = signal<Format>('vertical');
   readonly essai = signal(false);
   readonly taille = signal<[number, number] | null>(null);   // taille exacte d'une image reprise
@@ -43,7 +45,7 @@ export class Brouillon {
     this.texte.set(relire(i.phrase, i.champs));
     const s = (i.sources ?? []).filter(x => !!x);
     this.exemples.set(s);
-    if (this.a.recette(i.recette)?.exemples) this.guide.set(i.recette); else this.voulue.set(i.recette);
+    if (i.exemples?.length) this.guide.set(i.recette); else this.voulue.set(i.recette);
     if (s.length < (i.exemples?.length ?? 0)) this.a.dire('Une image d’exemple a été supprimée : vérifie les numéros dans ta phrase.', true);
     this.contre.set(i.contre); this.taille.set([i.largeur, i.hauteur]);
     this.graine.set(i.graine); this.nombre.set(1); this.projet.set(i.projet_id); this.parent.set(i); this.nuit.set(false);
@@ -63,7 +65,7 @@ export class Brouillon {
     if (this.decrite() !== null) return false;
     const texte = this.texte();
     this.decrite.set(i.id);
-    const r = await this.a.tenter(() => this.a.api<{ phrase: string; champs: Champs; service: string }>(`images/${i.id}/decrire`, 'POST', { recette: this.voulue() }));
+    const r = await this.a.tenter(() => this.a.api<{ phrase: string; champs: Champs; service: string }>(`images/${i.id}/decrire`, 'POST', { recette: this.voulue() === 'sdxl' ? 'sdxl' : 'zimage' }));
     this.decrite.set(null);
     if (!r) return false;
     if (this.texte() !== texte) { this.a.dire('Ta phrase a changé entre-temps : elle est gardée, sans la description.', true); return false; }

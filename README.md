@@ -58,6 +58,7 @@ agent (Hermes), avec sa clé ────────────┤            
 | SDXL (DreamShaper) | essais simples, avec des mots-clés | petite carte (4 Go) |
 | Flux 2 Klein | suit des images d'exemple, garde bien les lieux | grosse carte (16 Go) |
 | Qwen Image Edit | suit des images d'exemple, garde bien les objets | grosse carte (16 Go) et 30 Go de mémoire |
+| Qwen-Image 2.1 Turbo | avec ou sans images d'exemple, usage non commercial | grosse carte (16 Go) et 30 Go de mémoire |
 
 ## Sur ce PC, sans Docker
 

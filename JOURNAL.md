@@ -4,6 +4,14 @@ Le plus récent en haut. Chaque entrée dit ce qui change pour l'utilisateur et 
 
 ## 30/12/2026
 
+### Un modèle de plus : Qwen-Image 2.1 Turbo
+- Il marche avec ou sans images d'exemple, et apparaît donc dans les deux listes de modèles. Sa licence interdit l'usage commercial. Les choix par défaut ne changent pas.
+- Même phrase, même graine, un seul essai par sujet, temps avec chargement du modèle quand il a lieu :
+  - sans exemple : 32 à 40 s, contre 27 à 31 s pour Z-Image. Texte sur un panneau juste avec les deux ; scène de marché mieux réussie par Z-Image, Qwen 2.1 fait se serrer la main au lieu de vendre des pommes ;
+  - une image d'exemple (le lieu, de nuit) : 41 s, contre 15 s pour Flux 2 Klein et 33 s pour Qwen Image Edit. Lieu bien gardé par Qwen 2.1 et Klein ; Qwen Image Edit a ajouté des tabourets et une ombre fausse ;
+  - trois images d'exemple : 59 s, contre 33 s et 72 s. Qwen 2.1 garde le mieux ensemble l'objet et le lieu, mais a ignoré la lumière demandée, que les deux autres ont suivie.
+- À vérifier : la ressemblance d'une personne, et la phrase plus détaillée que ce modèle semble attendre.
+
 ### Un agent peut demander des images
 - Dans Réglages, « Accès pour un agent » crée une clé pour Hermes ou un autre agent. Ses demandes passent dans la file, prennent la carte si elle est éteinte, et ses images arrivent dans la galerie, avec le badge de Hermes sur les miniatures et l'étiquette « hermes » pour les retrouver.
 - La clé n'ouvre rien d'autre : ni les autres images, ni les suppressions, ni les réglages. Elle n'est montrée qu'une fois et se supprime d'un clic.

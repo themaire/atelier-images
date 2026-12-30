@@ -63,7 +63,7 @@ import { RouterLink } from '@angular/router';
       <dl>
         <dt>Essai rapide</dt><dd>Une image plus petite, pour chercher. Refais-la en grand quand l’idée te plaît.</dd>
         <dt>Graine</dt><dd>Le numéro du hasard. Même phrase, même modèle, même taille et même graine donnent la même image. Vide, elle est tirée au sort.</dd>
-        <dt>Modèle</dt><dd>Z-Image Turbo suit bien les phrases et demande une grosse carte. SDXL convient à une petite carte et préfère des mots-clés. Avec des images d’exemple : Flux 2 Klein est rapide et garde bien les lieux, Qwen Image Edit est plus lent mais garde mieux le détail d’un objet.</dd>
+        <dt>Modèle</dt><dd>Z-Image Turbo suit bien les phrases et demande une grosse carte. SDXL convient à une petite carte et préfère des mots-clés. Avec des images d’exemple : Flux 2 Klein est rapide et garde bien les lieux, Qwen Image Edit est plus lent mais garde mieux le détail d’un objet. Qwen-Image 2.1 Turbo marche avec ou sans exemples : il garde bien un lieu et un objet ensemble, mais suit moins bien la lumière d’une autre image. Sa licence interdit l’usage commercial.</dd>
         <dt>Carte</dt><dd>La machine qui calcule. Si elle n’a pas le modèle voulu, l’Atelier en prend un autre et te le dit.</dd>
         <dt>Projet</dt><dd>L’image y sera rangée.</dd>
         <dt>Attendre la nuit</dt><dd>Le calcul attend l’heure choisie dans Réglages.</dd>

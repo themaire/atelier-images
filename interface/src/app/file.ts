@@ -60,7 +60,7 @@ export class File {
   autre(t: Travail) {
     const r = this.a.machines().find(m => m.id === t.carte)?.etat.recettes;
     // Un travail qui suit des images d'exemple ne peut pas passer à un modèle qui les ignore.
-    return r?.length && !r.includes(t.recette) && !this.a.recette(t.recette)?.exemples ? this.a.modeles(false).find(x => r.includes(x.cle))?.nom : undefined;
+    return r?.length && !r.includes(t.recette) && !t.exemples.length ? this.a.modeles(false).find(x => r.includes(x.cle))?.nom : undefined;
   }
   devant(t: Travail) { return this.a.machines().find(m => m.id === t.carte)?.etat.autres_devant ?? 0; }
   part(t: Travail) { return Math.min(0.96, (t.ecoule ?? 0) / t.estimation_s!); }
