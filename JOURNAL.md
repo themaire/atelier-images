@@ -6,7 +6,7 @@ Le plus récent en haut. Chaque entrée dit ce qui change pour l'utilisateur et 
 
 ### Première installation avec Docker
 - L'Atelier tourne en conteneurs sur une machine sans carte : page, mot de passe et traduction par Ollama vérifiés. Environ 190 Mo de mémoire.
-- À vérifier : le calcul d'images depuis cette installation, qui demande une clé SSH vers la machine à carte.
+- Carte à distance vérifiée avec une clé SSH réservée à l'Atelier : carte prise, image Z-Image de 720 × 1280 en 25 s, carte rendue et Gemma rechargé.
 
 ### Décrire une image
 - Bouton « Décrire » sur la page d'une image et sous les images d'exemple : Ollama regarde l'image et écrit la phrase, rangée aussi dans la phrase guidée, avec retour en arrière. Jamais avec Claude ni Google, pour que les images restent sur les machines de l'utilisateur.
